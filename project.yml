@@ -1,4 +1,4 @@
-name: Whitespace
+name: Steep
 
 options:
   bundleIdPrefix: com.benji
@@ -8,23 +8,23 @@ options:
   createIntermediateGroups: true
 
 targets:
-  Whitespace:
+  Steep:
     type: application
     platform: macOS
     deploymentTarget: "26.0"
     sources:
-      - path: Sources/Whitespace
+      - path: Sources/Steep
     info:
-      path: Sources/Whitespace/App/Info.plist
+      path: Sources/Steep/App/Info.plist
       properties:
         NSPrincipalClass: NSApplication
         NSMainNibFile: MainMenu
-        CFBundleDisplayName: Whitespace
+        CFBundleDisplayName: Steep
         CFBundleDocumentTypes:
           - CFBundleTypeName: Plain Text
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
-            NSDocumentClass: Whitespace.WhitespaceDocument
+            NSDocumentClass: Steep.SteepDocument
             LSItemContentTypes:
               - public.plain-text
               - public.text
@@ -32,7 +32,7 @@ targets:
           - CFBundleTypeName: Markdown Document
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
-            NSDocumentClass: Whitespace.WhitespaceDocument
+            NSDocumentClass: Steep.SteepDocument
             LSItemContentTypes:
               - net.daringfireball.markdown
         UTImportedTypeDeclarations:
@@ -59,31 +59,31 @@ targets:
         Debug:
           ENABLE_TESTABILITY: YES
 
-  WhitespaceTests:
+  SteepTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "26.0"
     sources:
-      - path: Tests/WhitespaceTests
+      - path: Tests/SteepTests
     settings:
       base:
         PRODUCT_NAME: "$(TARGET_NAME)"
-        PRODUCT_BUNDLE_IDENTIFIER: com.benji.WhitespaceTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.benji.SteepTests
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
     dependencies:
-      - target: Whitespace
+      - target: Steep
 
 schemes:
-  Whitespace:
+  Steep:
     build:
       targets:
-        Whitespace: all
-        WhitespaceTests: [test]
+        Steep: all
+        SteepTests: [test]
     test:
       targets:
-        - WhitespaceTests
+        - SteepTests
       # The test host is the real app under the owner's bundle id; it must not
       # reopen the owner's last session. xcodebuild passes this today; it is
       # declared so it does not depend on that.
