@@ -50,6 +50,6 @@ final class KeybindingStore {
     }
 
     private func key(for action: KeybindingAction) -> String {
-        "whitespace.keybinding.\(action.rawValue)"
+        "steep.keybinding.\(action.rawValue)"
     }
 }

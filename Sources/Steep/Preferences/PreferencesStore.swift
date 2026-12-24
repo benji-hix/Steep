@@ -17,7 +17,7 @@ enum NewDocumentType: String, CaseIterable, Codable {
 
     /// Shared with SteepDocumentController, which types new untitled
     /// documents from it outside any store instance.
-    static let defaultsKey = "whitespace.prefs.newDocumentType"
+    static let defaultsKey = "steep.prefs.newDocumentType"
 }
 
 @Observable
@@ -112,13 +112,13 @@ final class PreferencesStore {
     }
 
     private enum Keys {
-        static let fontSize        = "whitespace.prefs.fontSize"
-        static let lineHeight      = "whitespace.prefs.lineHeight"
-        static let columnWidth     = "whitespace.prefs.columnWidth"
-        static let scrollSpeed     = "whitespace.prefs.scrollSpeed"
+        static let fontSize        = "steep.prefs.fontSize"
+        static let lineHeight      = "steep.prefs.lineHeight"
+        static let columnWidth     = "steep.prefs.columnWidth"
+        static let scrollSpeed     = "steep.prefs.scrollSpeed"
         static let newDocumentType = NewDocumentType.defaultsKey
-        static let shortcutsAutoDismissEnabled = "whitespace.prefs.shortcutsAutoDismissEnabled"
-        static let shortcutsAutoDismissDelay   = "whitespace.prefs.shortcutsAutoDismissDelay"
+        static let shortcutsAutoDismissEnabled = "steep.prefs.shortcutsAutoDismissEnabled"
+        static let shortcutsAutoDismissDelay   = "steep.prefs.shortcutsAutoDismissDelay"
     }
 }
 

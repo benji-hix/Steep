@@ -33,19 +33,19 @@ Why each step:
   onto an existing folder merges into it, so files from an older build would
   survive. The old app goes to the Trash, so it can be put back.
 - **It also moves an old `Whitespace.app` to the Trash.** That was the app's
-  name until December 2026. Both carry the same bundle id, so keeping both
-  could open the wrong one. Before the first Steep install, open Whitespace
-  and save any untitled drafts.
+  name, under the bundle id `com.benji.Whitespace`, until December 2026. Steep
+  copies its settings on first launch but not its untitled drafts, so open
+  Whitespace and save those before the first Steep install.
 - **The build is unregistered and deleted afterwards.** macOS registers an
   app as soon as it is built. Every build carries the bundle
-  id `com.benji.Whitespace`, and macOS may open any copy it knows about when
+  id `com.benji.Steep`, and macOS may open any copy it knows about when
   Steep is launched by name. Debug builds in `/tmp/steep-dd` have the
   same problem; launch those by path (`open -n …`), as `CLAUDE.md` does.
 
 To see which copies macOS knows about:
 
 ```bash
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | awk '/^path:/{p=$2} /identifier: +com.benji.Whitespace$/{print p}' | sort -u
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump | awk '/^path:/{p=$2} /identifier: +com.benji.Steep$/{print p}' | sort -u
 ```
 
 Forget a stale one with `lsregister -u <path to .app>`, then move it to the
