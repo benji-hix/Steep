@@ -1,40 +1,45 @@
-# Building and installing Whitespace
+# Building and installing Steep
 
-Quit Whitespace first, the normal way, so every window is saved or you choose
+Quit Steep first, the normal way, so every window is saved or you choose
 what happens to it. Then, from the repo on an up-to-date `main`:
 
 ```bash
-cd /Users/benji/Code/Whitespace && \
-if pgrep -x Whitespace >/dev/null; then echo "Whitespace is running: quit it first"; false; else \
-  B=/tmp/whitespace-release && \
-  xcodebuild build -project Whitespace.xcodeproj -scheme Whitespace -configuration Release \
+cd "$(git rev-parse --show-toplevel)" && \
+if pgrep -x Steep >/dev/null || pgrep -x Whitespace >/dev/null; then echo "Steep is running: quit it first"; false; else \
+  B=/tmp/steep-release && \
+  xcodebuild build -project Steep.xcodeproj -scheme Steep -configuration Release \
     -destination 'platform=macOS' -derivedDataPath "$B" && \
-  rm -rf /Applications/Whitespace.app.new && \
-  ditto "$B/Build/Products/Release/Whitespace.app" /Applications/Whitespace.app.new && \
+  rm -rf /Applications/Steep.app.new && \
+  ditto "$B/Build/Products/Release/Steep.app" /Applications/Steep.app.new && \
+  { [ ! -e /Applications/Steep.app ] || trash /Applications/Steep.app; } && \
   { [ ! -e /Applications/Whitespace.app ] || trash /Applications/Whitespace.app; } && \
-  mv /Applications/Whitespace.app.new /Applications/Whitespace.app && \
+  mv /Applications/Steep.app.new /Applications/Steep.app && \
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-    -u "$B/Build/Products/Release/Whitespace.app" && \
+    -u "$B/Build/Products/Release/Steep.app" && \
   rm -rf "$B" && \
-  open /Applications/Whitespace.app
+  open /Applications/Steep.app
 fi
 ```
 
 Why each step:
 
-- **It refuses to run while Whitespace is open** rather than killing it. A
+- **It refuses to run while Steep is open** rather than killing it. A
   forced quit skips the save and Keep/Delete prompts, and an open window may
   hold writing that has not reached disk.
 - **The build goes to its own folder**, not Xcode's DerivedData. Every
-  worktree and checkout gets its own `DerivedData/Whitespace-*` folder, so a
+  worktree and checkout gets its own `DerivedData/Steep-*` folder, so a
   wildcard there can match an old build and install it.
 - **The new bundle is copied beside the old one, then swapped in.** `ditto`
   onto an existing folder merges into it, so files from an older build would
   survive. The old app goes to the Trash, so it can be put back.
+- **It also moves an old `Whitespace.app` to the Trash.** That was the app's
+  name until December 2026. Both carry the same bundle id, so keeping both
+  could open the wrong one. Before the first Steep install, open Whitespace
+  and save any untitled drafts.
 - **The build is unregistered and deleted afterwards.** macOS registers an
   app as soon as it is built. Every build carries the bundle
   id `com.benji.Whitespace`, and macOS may open any copy it knows about when
-  Whitespace is launched by name. Debug builds in `/tmp/whitespace-dd` have the
+  Steep is launched by name. Debug builds in `/tmp/steep-dd` have the
   same problem; launch those by path (`open -n …`), as `CLAUDE.md` does.
 
 To see which copies macOS knows about:
@@ -61,7 +66,7 @@ switch — not before.
 Verify a build's signature with:
 
 ```bash
-codesign --verify --deep --strict /Applications/Whitespace.app
+codesign --verify --deep --strict /Applications/Steep.app
 ```
 
 ## Versioning

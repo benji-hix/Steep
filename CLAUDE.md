@@ -1,4 +1,4 @@
-# Whitespace
+# Steep
 
 A minimalist macOS writing app: one colour, centred text, no visible chrome. It is a personal
 tool whose whole value is feel, so polish and data safety outrank features.
@@ -48,16 +48,16 @@ Xcode 27.2: 208 tests, 0 failures, about 25 s of test time (`TypewriterRecenterT
 most of it; the delete-keybinding audits open a window per action).
 
 ```bash
-DD=/tmp/whitespace-dd   # explicit DerivedData keeps dev builds away from the default folder
+DD=/tmp/steep-dd   # explicit DerivedData keeps dev builds away from the default folder
 
-xcodebuild -project Whitespace.xcodeproj -scheme Whitespace -configuration Debug \
+xcodebuild -project Steep.xcodeproj -scheme Steep -configuration Debug \
   -destination 'platform=macOS' -derivedDataPath $DD build
 
-xcodebuild -project Whitespace.xcodeproj -scheme Whitespace \
+xcodebuild -project Steep.xcodeproj -scheme Steep \
   -destination 'platform=macOS' -derivedDataPath $DD test
-# one class: append  -only-testing:WhitespaceTests/WhitespaceDocumentTests
+# one class: append  -only-testing:SteepTests/SteepDocumentTests
 
-open -n $DD/Build/Products/Debug/Whitespace.app
+open -n $DD/Build/Products/Debug/Steep.app
 ```
 
 Installing to `/Applications` is a Release build plus `ditto`; see `docs/build-and-install.md`.
@@ -91,20 +91,20 @@ UIKit-only names compile on macOS and are never called.
 
 ## Project file
 
-`project.yml` (XcodeGen) is the source of truth. `Whitespace.xcodeproj` and
-`Sources/Whitespace/App/Info.plist` are generated and committed.
+`project.yml` (XcodeGen) is the source of truth. `Steep.xcodeproj` and
+`Sources/Steep/App/Info.plist` are generated and committed.
 
 - After adding or removing a file, or changing a setting: `xcodegen generate`, then commit the
   regenerated project with the change.
 - Do not hand-edit `project.pbxproj` or accept Xcode's "Update to recommended settings"; the
   next generate discards both. Settings and Info.plist keys go in `project.yml`.
-- `Sources/Whitespace/App/MainMenu.xib` is a source file, not generated: edit it directly.
+- `Sources/Steep/App/MainMenu.xib` is a source file, not generated: edit it directly.
 
 ## Things that will bite
 
 - **Shared preferences.** Debug builds, the hosted test bundle and the installed
-  `/Applications` copy share bundle id `com.benji.Whitespace`, so they share the owner's real
-  UserDefaults. Tests use `UserDefaults(suiteName:)` and wipe it in tearDown, never `.standard`.
+  `/Applications` copy share bundle id `com.benji.Whitespace` (the app's old name, kept so the
+  owner's settings survive), so they share the owner's real UserDefaults. Tests use `UserDefaults(suiteName:)` and wipe it in tearDown, never `.standard`.
   Quit the installed app before launching a Debug build, or you may be looking at the wrong copy.
   The test host is the real app, so it shares the owner's saved windows and autosave folder
   too: the scheme passes `-ApplePersistenceIgnoreState YES` to tests, and any document a test
@@ -118,7 +118,7 @@ UIKit-only names compile on macOS and are never called.
   path must register undo, or call `updateChangeCount` if it cannot (attribute-only edits do).
   Every save breaks the editor's typing coalescing, or typing after a save is never counted.
   Tests have no event loop, so they frame each event with an explicit undo group
-  (`WhitespaceDocumentShellTests`).
+  (`SteepDocumentShellTests`).
 - **Save path testing.** Drive `data(ofType:)` and `encodedData(for:)` directly; for saves,
   autosave and revert, open a document from a temporary file and call
   `save(to:ofType:for:)` or `revert(toContentsOf:ofType:)`. The flatten warning is asked
