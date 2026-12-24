@@ -11,7 +11,7 @@ final class ThemeStore {
     private(set) var transitionProgress: Double = 1.0
 
     private let defaults: UserDefaults
-    private let key = "whitespace.theme"
+    private let key = "steep.theme"
     private let transitionDuration: TimeInterval = 1.5
     private var animationTask: Task<Void, Never>?
 

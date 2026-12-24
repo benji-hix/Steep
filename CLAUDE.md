@@ -103,8 +103,8 @@ UIKit-only names compile on macOS and are never called.
 ## Things that will bite
 
 - **Shared preferences.** Debug builds, the hosted test bundle and the installed
-  `/Applications` copy share bundle id `com.benji.Whitespace` (the app's old name, kept so the
-  owner's settings survive), so they share the owner's real UserDefaults. Tests use `UserDefaults(suiteName:)` and wipe it in tearDown, never `.standard`.
+  `/Applications` copy share bundle id `com.benji.Steep`, so they share the owner's real
+  UserDefaults. Tests use `UserDefaults(suiteName:)` and wipe it in tearDown, never `.standard`.
   Quit the installed app before launching a Debug build, or you may be looking at the wrong copy.
   The test host is the real app, so it shares the owner's saved windows and autosave folder
   too: the scheme passes `-ApplePersistenceIgnoreState YES` to tests, and any document a test

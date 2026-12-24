@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// Anyway" once silently wrote nothing.
 @MainActor
 enum PlainTextConversionGate {
-    static let suppressKey = "whitespace.prefs.suppressPlainTextConversionWarning"
+    static let suppressKey = "steep.prefs.suppressPlainTextConversionWarning"
 
     /// Would this content lose formatting the user has not already agreed to
     /// lose?
