@@ -51,6 +51,7 @@ targets:
       base:
         PRODUCT_NAME: "$(TARGET_NAME)"
         PRODUCT_BUNDLE_IDENTIFIER: com.benji.Steep
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.0"   # first real release, declared 2026-07-26
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"

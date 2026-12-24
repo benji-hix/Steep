@@ -16,6 +16,7 @@
 		1139FE39A7C036DCE8A553F9 /* KeybindingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9558A5A9EA9C1A20C4DF30A1 /* KeybindingStore.swift */; };
 		1742559451D03F4DCD5BDA38 /* PasteNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8CE833A6385A837F99E3B7B /* PasteNormalizer.swift */; };
 		23F35BC06178F1DB4AC853B2 /* CrimsonPro-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B8D0B7AF2340BAB8AE44B1B2 /* CrimsonPro-Medium.ttf */; };
+		263AD387FCED9071F929818D /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E628173ADB6F72E16FD2A0C2 /* AppIcon.icon */; };
 		2C4BAE4B8046304AB406B18D /* MarkdownTextEncodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADE6806406336DDEDA6B270C /* MarkdownTextEncodeTests.swift */; };
 		323679B9FBA0812F915F23B2 /* SettingsMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4F6ACA0AA5E548F0DBFA56 /* SettingsMigration.swift */; };
 		3295112FAA9CD98342E09A3C /* CanvasUIState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43BE97510C60E4F0D43DF32 /* CanvasUIState.swift */; };
@@ -144,6 +145,7 @@
 		E51D3E1A9D26E4C3F50E2193 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		E5CC11AC948D07B50C87B080 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		E612FA1A90E65BA98ADD956A /* KeybindingStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeybindingStoreTests.swift; sourceTree = "<group>"; };
+		E628173ADB6F72E16FD2A0C2 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		EE87955B8398F681D8F6742B /* EdgeFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeFade.swift; sourceTree = "<group>"; };
 		FB3CC3BABA31B53F20B4ADDF /* DocumentWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentWindowController.swift; sourceTree = "<group>"; };
 		FDEBD70A26457B328EF1F3B4 /* MarkdownTextDecodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTextDecodeTests.swift; sourceTree = "<group>"; };
@@ -296,6 +298,7 @@
 		B52A61964FF74D66AD1DA051 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				E628173ADB6F72E16FD2A0C2 /* AppIcon.icon */,
 				717D2A685FEB379AC2943B4E /* Assets.xcassets */,
 				C2B7414A137C1F4BFCB6C04E /* CrimsonPro-Light.ttf */,
 				2C5AA6CFEBFA3802D4341C98 /* CrimsonPro-LightItalic.ttf */,
@@ -416,6 +419,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				263AD387FCED9071F929818D /* AppIcon.icon in Resources */,
 				0F98DE923605C95677C29885 /* Assets.xcassets in Resources */,
 				38FFDCF1CA79888B07A60B84 /* CrimsonPro-Light.ttf in Resources */,
 				9EC27ABDE9D0070073D23EF2 /* CrimsonPro-LightItalic.ttf in Resources */,
