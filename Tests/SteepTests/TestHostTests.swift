@@ -17,5 +17,15 @@ final class TestHostTests: XCTestCase {
     func testHostRestoredNoDocuments() {
         XCTAssertEqual(NSDocumentController.shared.documents.map(\.displayName), [])
     }
-}
 
+    /// The menu item names its action as a string in the xib, which the
+    /// compiler does not check.
+    func testSwitchThemeMenuItemReachesTheApp() throws {
+        let items = NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? []
+        let item = try XCTUnwrap(items.first { $0.title == "Switch Theme" })
+        XCTAssertEqual(item.keyEquivalent, "d")
+        XCTAssertEqual(item.keyEquivalentModifierMask, [.command, .shift])
+        let action = try XCTUnwrap(item.action)
+        XCTAssertNotNil(NSApp.target(forAction: action, to: item.target, from: item))
+    }
+}

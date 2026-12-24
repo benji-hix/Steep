@@ -57,23 +57,34 @@ private struct GeneralTabView: View {
     @Environment(PreferencesStore.self) private var prefs
     @Environment(ThemeStore.self) private var themeStore
 
+    private func themePicker(_ label: String, slot: Int) -> some View {
+        Picker(label, selection: Binding(
+            get: { themeStore.pair[slot] },
+            set: { themeStore.choose($0, forSlot: slot) }
+        )) {
+            ForEach(Theme.allCases, id: \.self) { theme in
+                Text(theme.displayName).tag(theme)
+            }
+        }
+        .labelsHidden()
+        .frame(width: 110)
+    }
+
     var body: some View {
         @Bindable var prefs = prefs
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PrefSection("Appearance") {
-                    PrefRow("Theme") {
-                        Picker("", selection: Binding(
-                            get: { themeStore.current },
-                            set: { themeStore.set($0) }
-                        )) {
-                            ForEach(Theme.allCases, id: \.self) { t in
-                                Text(t.rawValue.capitalized).tag(t)
-                            }
+                    PrefRow("Themes") {
+                        HStack(spacing: 8) {
+                            themePicker("First theme", slot: 0)
+                            Text("⌘⇧D")
+                                .font(.system(size: 12))
+                                .fixedSize()
+                                .foregroundStyle(Color.primary.opacity(0.38))
+                            themePicker("Second theme", slot: 1)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 160)
                     }
 
                     PrefRow("Font Size") {

@@ -43,4 +43,14 @@ final class KeybindingStoreTests: XCTestCase {
         let store2 = KeybindingStore(defaults: UserDefaults(suiteName: "test-keybindings")!)
         XCTAssertEqual(store2.binding(for: .killLine), custom)
     }
+
+    /// Letter keys once showed their character code ("⌃107" for ⌃K). Which
+    /// letter depends on the keyboard layout, so this checks for one symbol.
+    func testLetterKeysDisplayAsOneCharacter() {
+        for action in [KeybindingAction.killLine, .deleteCharForward] {
+            let display = action.defaultBinding.displayString
+            XCTAssertEqual(display.count, 2, display)
+            XCTAssertEqual(display.first, "⌃")
+        }
+    }
 }

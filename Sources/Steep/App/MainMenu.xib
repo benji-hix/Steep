@@ -143,9 +143,9 @@
 <modifierMask key="keyEquivalentModifierMask"/>
 <menu key="submenu" title="View" id="m072">
 <items>
-<menuItem title="Toggle Dark Mode" keyEquivalent="d" id="m061">
+<menuItem title="Switch Theme" keyEquivalent="d" id="m061">
 <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
-<connections><action selector="toggleDarkMode:" target="-1" id="m062"/></connections>
+<connections><action selector="switchTheme:" target="-1" id="m062"/></connections>
 </menuItem>
 <menuItem title="Command Palette" keyEquivalent="p" id="m063">
 <modifierMask key="keyEquivalentModifierMask" command="YES"/>

@@ -39,7 +39,7 @@ struct ShortcutBinding: Equatable, Codable, Hashable {
                 let layout = raw.bindMemory(to: UCKeyboardLayout.self).baseAddress!
                 UCKeyTranslate(layout, code, UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKey, 4, &length, &chars)
             }
-            return length > 0 ? String(chars[0]).uppercased() : "[\(code)]"
+            return length > 0 ? String(utf16CodeUnits: chars, count: length).uppercased() : "[\(code)]"
         }
     }
 }
