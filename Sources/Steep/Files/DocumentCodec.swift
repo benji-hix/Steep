@@ -60,7 +60,7 @@ enum DocumentCodec {
     /// NSDocument shows the failure reason and suggestion under its own
     /// "could not be opened" line.
     static let notUTF8Error = CocoaError(.fileReadInapplicableStringEncoding, userInfo: [
-        NSLocalizedFailureReasonErrorKey: "Whitespace opens only text saved as UTF-8.",
+        NSLocalizedFailureReasonErrorKey: "Steep opens only text saved as UTF-8.",
         NSLocalizedRecoverySuggestionErrorKey:
             "Save the file as UTF-8 in another editor, then open it again.",
     ])

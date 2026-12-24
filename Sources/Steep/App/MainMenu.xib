@@ -9,11 +9,11 @@
 <customObject id="-3" userLabel="Application" customClass="NSObject"/>
 <menu title="Main Menu" systemMenu="main" id="mainmenu">
 <items>
-<menuItem title="Whitespace" id="m020">
+<menuItem title="Steep" id="m020">
 <modifierMask key="keyEquivalentModifierMask"/>
-<menu key="submenu" title="Whitespace" systemMenu="apple" id="m019">
+<menu key="submenu" title="Steep" systemMenu="apple" id="m019">
 <items>
-<menuItem title="About Whitespace" id="m001">
+<menuItem title="About Steep" id="m001">
 <modifierMask key="keyEquivalentModifierMask"/>
 <connections><action selector="orderFrontStandardAboutPanel:" target="-1" id="m002"/></connections>
 </menuItem>
@@ -32,7 +32,7 @@
 </menu>
 </menuItem>
 <menuItem isSeparatorItem="YES" id="m009"/>
-<menuItem title="Hide Whitespace" keyEquivalent="h" id="m010">
+<menuItem title="Hide Steep" keyEquivalent="h" id="m010">
 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
 <connections><action selector="hide:" target="-1" id="m011"/></connections>
 </menuItem>
@@ -45,7 +45,7 @@
 <connections><action selector="unhideAllApplications:" target="-1" id="m015"/></connections>
 </menuItem>
 <menuItem isSeparatorItem="YES" id="m016"/>
-<menuItem title="Quit Whitespace" keyEquivalent="q" id="m017">
+<menuItem title="Quit Steep" keyEquivalent="q" id="m017">
 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
 <connections><action selector="terminate:" target="-1" id="m018"/></connections>
 </menuItem>
@@ -195,7 +195,7 @@
 <modifierMask key="keyEquivalentModifierMask"/>
 <menu key="submenu" title="Help" systemMenu="help" id="m085">
 <items>
-<menuItem title="Whitespace Help" keyEquivalent="?" id="m083">
+<menuItem title="Steep Help" keyEquivalent="?" id="m083">
 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
 <connections><action selector="showHelp:" target="-1" id="m084"/></connections>
 </menuItem>

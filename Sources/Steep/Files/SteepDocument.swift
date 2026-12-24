@@ -235,7 +235,7 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     private var protectedWriteError: CocoaError {
         CocoaError(.fileWriteUnknown, userInfo: [
             NSLocalizedFailureReasonErrorKey:
-                "Whitespace can’t save it back exactly as it is, so the original file stays untouched.",
+                "Steep can’t save it back exactly as it is, so the original file stays untouched.",
             NSLocalizedRecoverySuggestionErrorKey:
                 "Choose File ▸ Duplicate to keep your changes in a new document.",
         ])
@@ -279,10 +279,10 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
         on window: NSWindow?, completion: @escaping @MainActor (ProtectedEditChoice) -> Void
     ) {
         let alert = NSAlert()
-        alert.messageText = "Whitespace can’t save this file back exactly as it is."
+        alert.messageText = "Steep can’t save this file back exactly as it is."
         alert.informativeText = """
-            Editing it here rewrites the file in Whitespace’s own format, which \
-            can change what Whitespace doesn’t support, such as links, code or \
+            Editing it here rewrites the file in Steep’s own format, which \
+            can change what Steep doesn’t support, such as links, code or \
             line endings. Duplicate leaves the original untouched.
             """
         alert.addButton(withTitle: "Duplicate")

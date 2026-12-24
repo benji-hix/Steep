@@ -23,7 +23,7 @@ final class DocumentCodecTests: XCTestCase {
             let cocoa = error as? CocoaError
             XCTAssertEqual(cocoa?.code, .fileReadInapplicableStringEncoding)
             XCTAssertEqual(cocoa?.userInfo[NSLocalizedFailureReasonErrorKey] as? String,
-                           "Whitespace opens only text saved as UTF-8.")
+                           "Steep opens only text saved as UTF-8.")
         }
     }
 
