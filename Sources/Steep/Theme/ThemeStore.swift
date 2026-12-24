@@ -7,32 +7,46 @@ import Observation
 final class ThemeStore {
     private(set) var current: Theme
     private(set) var previous: Theme
+    /// The two themes ⌘⇧D switches between. Always distinct, and `current` is
+    /// always one of them.
+    private(set) var pair: [Theme]
     /// 0 = fully on `previous`, 1 = fully on `current`. Eased.
     private(set) var transitionProgress: Double = 1.0
 
     private let defaults: UserDefaults
     private let key = "steep.theme"
+    private let pairKey = "steep.themePair"
     private let transitionDuration: TimeInterval = 1.5
     private var animationTask: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let initial: Theme
-        if let raw = defaults.string(forKey: key),
-           let saved = Theme(rawValue: raw) {
-            initial = saved
-        } else {
-            initial = .paper
-        }
+        let savedPair = (defaults.stringArray(forKey: pairKey) ?? []).compactMap(Theme.init(rawValue:))
+        let pair = savedPair.count == 2 && savedPair[0] != savedPair[1] ? savedPair : [.jasmine, .oolong]
+        let saved = defaults.string(forKey: key).flatMap(Theme.init(rawValue:))
+        let initial = saved.flatMap { pair.contains($0) ? $0 : nil } ?? pair[0]
+        self.pair = pair
         self.current = initial
         self.previous = initial
     }
 
     func toggle() {
-        set(current == .paper ? .dark : .paper)
+        set(current == pair[0] ? pair[1] : pair[0])
     }
 
-    func set(_ theme: Theme) {
+    /// Puts `theme` in one of the two slots and shows it. Choosing the theme
+    /// the other slot holds swaps the two.
+    func choose(_ theme: Theme, forSlot slot: Int) {
+        if pair[1 - slot] == theme {
+            pair.swapAt(0, 1)
+        } else {
+            pair[slot] = theme
+        }
+        defaults.set(pair.map(\.rawValue), forKey: pairKey)
+        set(theme)
+    }
+
+    private func set(_ theme: Theme) {
         guard theme != current else { return }
         // A mid-transition toggle snaps "previous" to the un-blended outgoing
         // theme, so a rapid double-toggle visibly jumps before fading.

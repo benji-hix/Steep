@@ -8,7 +8,7 @@ struct ShortcutOverlayView: View {
     private let appShortcuts: [(String, String)] = [
         ("Open Command Palette", "⌘P"),
         ("Toggle Shortcut Overlay", "⌘/"),
-        ("Toggle Dark Mode", "⌘⇧D"),
+        ("Switch Theme", "⌘⇧D"),
         ("Maximize Window", "⌘⇧M"),
         // The traffic lights are hidden, so this panel is the only place
         // fullscreen is discoverable. Both chords are listed because macOS 26

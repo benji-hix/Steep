@@ -53,7 +53,7 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertFalse(prefs.warnBeforeFlatteningFormatting)
         XCTAssertTrue(prefs.shortcutsAutoDismissEnabled)
         XCTAssertEqual(prefs.shortcutsAutoDismissDelay, 9)
-        XCTAssertEqual(ThemeStore(defaults: new).current, .dark)
+        XCTAssertEqual(ThemeStore(defaults: new).current, .oolong)
         let keys = KeybindingStore(defaults: new)
         XCTAssertEqual(actions.map { keys.binding(for: $0) }, expected)
     }

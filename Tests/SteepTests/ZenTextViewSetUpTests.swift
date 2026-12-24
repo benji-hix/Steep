@@ -10,7 +10,7 @@ import AppKit
 /// `applyFont` now merges.
 @MainActor
 final class ZenTextViewSetUpTests: XCTestCase {
-    private let dark = Theme.dark
+    private let dark = Theme.oolong
 
     private func openInDarkTheme(_ markdown: String) throws -> ZenTextView {
         let doc = SteepDocument()

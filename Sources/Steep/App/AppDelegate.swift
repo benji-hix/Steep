@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Menu actions (nil-targeted from MainMenu.xib)
 
-    @objc func toggleDarkMode(_ sender: Any?) {
+    @objc func switchTheme(_ sender: Any?) {
         themeStore.toggle()
     }
 
