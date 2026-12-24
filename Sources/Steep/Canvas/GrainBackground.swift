@@ -16,7 +16,7 @@ struct GrainBackground: View {
             Color(nsColor: themeStore.displayedBackgroundColor)
                 .ignoresSafeArea()
 
-            // Cross-fade gradient overlays (Oolong has no vignette, the others do).
+            // Cross-fade gradient overlays (light themes have a vignette, dark ones have none).
             ZStack {
                 previous.gradientOverlay
                     .opacity(1 - progress)
