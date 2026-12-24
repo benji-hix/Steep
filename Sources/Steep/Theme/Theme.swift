@@ -22,7 +22,7 @@ enum Theme: String, Codable, CaseIterable {
         case .jasmine: return NSColor(red: 0.843, green: 0.808, blue: 0.804, alpha: 1)  // #D7CECD
         case .oolong:  return NSColor(red: 0.090, green: 0.063, blue: 0.071, alpha: 1)  // #171012
         case .earlGrey: return NSColor(srgbRed: 0xA4/255, green: 0xA4/255, blue: 0xA6/255, alpha: 1)
-        case .matcha: return NSColor(srgbRed: 0x23/255, green: 0x2B/255, blue: 0x22/255, alpha: 1)
+        case .matcha: return NSColor(srgbRed: 0x1B/255, green: 0x22/255, blue: 0x1A/255, alpha: 1)
         }
     }
 
@@ -31,7 +31,7 @@ enum Theme: String, Codable, CaseIterable {
         case .jasmine: return NSColor(red: 0.118, green: 0.059, blue: 0.067, alpha: 1)  // #1E0F11
         case .oolong:  return NSColor(red: 0.596, green: 0.533, blue: 0.533, alpha: 1)  // #988888
         case .earlGrey: return NSColor(srgbRed: 0x17/255, green: 0x15/255, blue: 0x1B/255, alpha: 1)
-        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0xA1/255, blue: 0x98/255, alpha: 1)
+        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0x9E/255, blue: 0x9B/255, alpha: 1)
         }
     }
 
@@ -43,7 +43,7 @@ enum Theme: String, Codable, CaseIterable {
         case .jasmine: return NSColor(red: 0.118, green: 0.059, blue: 0.067, alpha: 1)  // #1E0F11
         case .oolong:  return NSColor(red: 0.596, green: 0.533, blue: 0.533, alpha: 1)  // #988888
         case .earlGrey: return NSColor(srgbRed: 0x3D/255, green: 0x2F/255, blue: 0x6B/255, alpha: 1)
-        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0xA1/255, blue: 0x98/255, alpha: 1)
+        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0x9E/255, blue: 0x9B/255, alpha: 1)
         }
     }
 
@@ -63,7 +63,7 @@ enum Theme: String, Codable, CaseIterable {
         case .jasmine: return NSColor(srgbRed: 0x1E/255, green: 0x0F/255, blue: 0x11/255, alpha: 1)
         case .oolong:  return NSColor(srgbRed: 0x7D/255, green: 0x6D/255, blue: 0x6C/255, alpha: 1)
         case .earlGrey: return NSColor(srgbRed: 0x17/255, green: 0x15/255, blue: 0x1B/255, alpha: 1)
-        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0xA1/255, blue: 0x98/255, alpha: 1)
+        case .matcha: return NSColor(srgbRed: 0x9C/255, green: 0x9E/255, blue: 0x9B/255, alpha: 1)
         }
     }
 
