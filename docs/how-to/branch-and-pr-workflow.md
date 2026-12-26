@@ -27,8 +27,10 @@ git commit -m "fix: launch in dark mode uses the dark text colour" -m "Why, in a
 # 4. Push (first time with -u, then plain git push)
 git push -u origin fix/dark-launch-colour
 
-# 5. Open the PR (the template fills in the sections)
-gh pr create --base main
+# 5. Open the PR as a draft (the template fills in the sections)
+gh pr create --draft --base main
+# in Claude Code: /code-review, fix the important findings, rerun the tests, push
+gh pr ready                     # out of draft: ready for the owner to review
 gh pr view --web                # read your own diff in Files changed before merging
 
 # 6. Merge: squash, from the PR
@@ -54,8 +56,11 @@ Why each step matters:
    back out steps.
 4. **Push early.** A commit only on your laptop is not backed up. `-u` links the branch to
    GitHub's copy so `git status` can say "ahead 2" (unpushed work).
-5. **PR description.** What, why, how verified. The squash commit on `main` links to the PR
-   (`(#N)` in its subject), so this is the long-form "why" for that commit forever.
+5. **Draft first, then ready.** A draft says "not ready to read yet", and GitHub won't merge
+   it. Marking it ready says `/code-review` has run on the latest version, the important
+   findings are fixed and the tests pass. The description says what, why and how verified: the
+   squash commit on `main` links to the PR (`(#N)` in its subject), so it is the long-form
+   "why" for that commit forever.
 6. **Squash.** One PR becomes one commit on `main`: a readable history where every entry is
    a whole, reviewed change you can revert in one go.
 7. **Clean up.** Dead branches pile up until nobody can tell what's in flight.
@@ -189,12 +194,12 @@ Never keep working on a branch after its PR merged: start a new one from `main`.
 ## Solo: what pays off and what's ceremony
 
 Pays off alone: pulling before branching, one concern per PR, commit messages that say why,
-pushing as backup, the PR description and its checklist, reading your own diff on the PR page,
-squash, cleanup.
+pushing as backup, draft PRs (agents open them, and ready means reviewed and tested), the PR
+description and its checklist, reading your own diff on the PR page, squash, cleanup.
 
 Ceremony alone: requesting reviewers, approvals and verdicts (GitHub won't let you approve your
-own PR), draft PRs. Don't require approvals on `main`, or you can't merge. A ruleset that only
-requires a pull request (0 approvals) is real protection against pushing to `main` by accident.
+own PR). Don't require approvals on `main`, or you can't merge. A ruleset that only requires a
+pull request (0 approvals) is real protection against pushing to `main` by accident.
 
 ## Reading the output
 

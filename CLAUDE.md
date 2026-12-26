@@ -33,9 +33,13 @@ This repo follows the standard team flow even though it has one owner, so the ha
   `docs/` or `refactor/` plus a few words, e.g. `fix/dark-launch-colour`.
 - Commits are one concern each with a conventional prefix (`feat:`, `fix:`, `chore:`, `docs:`,
   `test:`, `refactor:`). The message says why, since the diff already says what.
-- Open a pull request with `gh pr create`. The description covers what changed, why, and how
-  it was verified, with a screenshot for anything visible. The PR is where review happens, so
-  keep it small enough to read in one sitting; split unrelated work into separate PRs.
+- Open a pull request as a draft with `gh pr create --draft`. The description covers what
+  changed, why, and how it was verified, with a screenshot for anything visible. The PR is
+  where review happens, so keep it small enough to read in one sitting; split unrelated work
+  into separate PRs.
+- Before asking the owner to review, run `/code-review` on the PR's latest version, fix any
+  important findings and rerun the tests. Then mark it ready with `gh pr ready` and say what
+  was fixed or left.
 - The owner reviews and squash-merges, then the branch is deleted. Merging is the owner's
   call, never the agent's.
 - When explaining a step of this flow, say what a team would use it for; the owner is
