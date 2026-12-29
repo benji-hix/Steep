@@ -34,7 +34,7 @@ public struct GoogleSignIn: Sendable {
     static let scope = "https://www.googleapis.com/auth/drive.file"
     private static let clientSuffix = ".apps.googleusercontent.com"
 
-    let clientID: String
+    public let clientID: String
 
     /// The iOS client ID. It names the app and is not a secret.
     public init(clientID: String) {

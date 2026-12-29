@@ -9,6 +9,8 @@ public enum DriveError: Error, Equatable {
     case signedOut
     /// Google asked to be left alone for a while, or had a fault of its own.
     case busy
+    /// Google failed to answer this one request. The next may well work.
+    case faulty
     case refused(status: Int, reason: String)
     /// What arrived is not what Google said it would send.
     case garbled
@@ -166,7 +168,9 @@ actor DriveClient {
         return id
     }
 
-    func create(_ id: String, named name: String, in folderID: String, holding content: Data) async throws {
+    /// False when the ID is taken: an earlier try got through and only its
+    /// answer was lost.
+    func create(_ id: String, named name: String, in folderID: String, holding content: Data) async throws -> Bool {
         struct Metadata: Encodable { var id, name, mimeType: String; var parents: [String] }
         let type = Self.contentType(for: name)
         let boundary = "steep-" + UUID().uuidString
@@ -178,8 +182,9 @@ actor DriveClient {
         do {
             _ = try await data("POST", Self.uploads, ["uploadType": "multipart", "fields": "id"],
                                body: body, type: "multipart/related; boundary=\(boundary)")
+            return true
         } catch DriveError.refused(status: 409, reason: _) {
-            // An earlier try got through and only its answer was lost.
+            return false
         }
     }
 
@@ -250,7 +255,8 @@ actor DriveClient {
         switch response.statusCode {
         case 200..<300: return data
         case 401: throw DriveError.signedOut
-        case 429, 500...: throw DriveError.busy
+        case 429: throw DriveError.busy
+        case 500...: throw DriveError.faulty
         default:
             let reason = Self.reason(in: data)
             if reason == "rateLimitExceeded" || reason == "userRateLimitExceeded" { throw DriveError.busy }

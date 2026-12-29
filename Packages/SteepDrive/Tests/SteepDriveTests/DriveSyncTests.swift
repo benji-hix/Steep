@@ -570,6 +570,183 @@ final class DriveSyncTests: XCTestCase {
         XCTAssertEqual(names, ["page.md"])
     }
 
+    // MARK: - Rare turns
+
+    /// The editor keeps an unseen version as a page of its own, holding exactly
+    /// the words sync last agreed on. It is not the page itself, renamed.
+    func testAPageHoldingTheOldWordsIsNotTakenForTheOneMovedAside() async throws {
+        let sync = try await startWith("first")
+        try phoneSaves("page other version.md", "first")
+        try phoneSaves("page.md", "phone")
+        await drive.macSaves("page.md", "mac")
+        await assertSyncs(sync)
+        XCTAssertEqual(phone("page.md"), "mac")
+        XCTAssertEqual(phone("page (iPhone copy).md"), "phone")
+        XCTAssertEqual(phone("page other version.md"), "first")
+        let there = await drive.text("page.md")
+        XCTAssertEqual(there, "mac")
+    }
+
+    private func pick(_ ids: String...) -> GoogleSignIn.Grant {
+        GoogleSignIn.Grant(code: "code", verifier: "verifier", pickedIDs: ids)
+    }
+
+    func testPagesRemovedWithTheirFolderGoToTheNextOne() async throws {
+        let sync = try await startWith("one")
+        await drive.trashFolder()
+        let outcome = await sync.sync()
+        XCTAssertEqual(outcome, .folderMissing)
+        await drive.addFolder("NEXT")
+        let used = try await sync.useFolder(from: pick("NEXT"))
+        XCTAssertTrue(used)
+        await assertSyncs(sync)
+        let parent = await drive.parent(of: "page.md"), alone = await sync.pagesOnlyHere()
+        XCTAssertEqual(parent, "NEXT")
+        XCTAssertEqual(alone, [])
+    }
+
+    func testPagesStillInTheOldFolderStayThere() async throws {
+        let sync = try await startWith("one")
+        await drive.addFolder("NEXT")
+        _ = try await sync.useFolder(from: pick("NEXT"))
+        try phoneSaves("page.md", "two")
+        await assertSyncs(sync)
+        let parent = await drive.parent(of: "page.md"), there = await drive.text("page.md")
+        XCTAssertEqual(parent, FakeDrive.folder)
+        XCTAssertEqual(there, "two")
+    }
+
+    func testAPageKeepsItsFormatWhenRenamedOnTheMac() async throws {
+        let sync = try await startWith("**bold**")
+        await drive.macRenames("page.md", to: "Letter.txt")
+        await assertSyncs(sync)
+        await assertSyncs(sync)
+        XCTAssertEqual(try phoneNames(), ["Letter.md"])
+        let names = await drive.names()
+        XCTAssertEqual(names, ["Letter.txt"])
+    }
+
+    func testANewPageOutOfReachBeforeItsAnswerCameBackGoesUpAgain() async throws {
+        try phoneSaves("page.md", "one")
+        await drive.fail("POST /upload", .loseAnswer)
+        _ = await (try open()).sync()
+        await drive.forgetPermission("page.md")
+        let sync = try open()
+        await assertSyncs(sync)
+        await drive.clearLog()
+        await assertSyncs(sync)
+        let log = await drive.log
+        XCTAssertFalse(log.contains { $0.hasPrefix("POST /upload") })
+    }
+
+    func testANameTakenDuringAMoveDoesNotStopThePage() async throws {
+        _ = try await startWith("one")
+        await drive.macRenames("page.md", to: "new.md")
+        var state = try SyncLedger.load(from: ledger)
+        state.pages[0].movingTo = "new.md"
+        state.pages[0].driveName = "new.md"
+        try state.save(to: ledger)
+        try phoneSaves("new.md", "someone else")
+        try phoneSaves("page.md", "one two")
+        await assertSyncs(try open())
+        XCTAssertEqual(phone("new.md"), "someone else")
+        XCTAssertEqual(phone("new (2).md"), "one two")
+        let there = await drive.files.values.compactMap { $0.revisions.last.map { String(decoding: $0.content, as: UTF8.self) } }
+        XCTAssertEqual(Set(there), ["someone else", "one two"])
+    }
+
+    func testAPageGoogleFailsOnDoesNotStopTheOthers() async throws {
+        try phoneSaves("a.md", "a")
+        try phoneSaves("b.md", "b")
+        await drive.fail("POST /upload", .status(503, "backendError"))
+        let sync = try open()
+        let outcome = await sync.sync()
+        XCTAssertEqual(outcome, .waiting)
+        var names = await drive.names()
+        XCTAssertEqual(names, ["b.md"])
+        await assertSyncs(sync)
+        names = await drive.names()
+        XCTAssertEqual(names, ["a.md", "b.md"])
+    }
+
+    func testAMacSaveIsNotBuriedWhenItsNameIsTakenMeanwhile() async throws {
+        let sync = try await startWith("one")
+        try phoneSaves("page.md", "phone")
+        await drive.before("PATCH /upload") { $0.macSaves("page.md", "mac") }
+        // Not listed among the pages, as with one that appears a moment later.
+        let link = pages.appending(path: "page (other copy).md")
+        let elsewhere = root.appending(path: "elsewhere.md")
+        try Data("in the way".utf8).write(to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+        await assertSyncs(sync)
+        XCTAssertEqual(phone("page (other copy 2).md"), "mac")
+        XCTAssertEqual(phone("page (other copy).md"), "in the way")
+    }
+
+    func testAMacSaveBetweenTwoOfTheSameWordsIsNotBuried() async throws {
+        let sync = try await startWith("one")
+        try phoneSaves("page.md", "phone")
+        await drive.before("PATCH /upload") {
+            $0.macSaves("page.md", "phone")
+            $0.macSaves("page.md", "mac")
+        }
+        await assertSyncs(sync)
+        await assertSyncs(sync)
+        XCTAssertEqual(Set(try phoneNames().compactMap(phone)), ["phone", "mac"])
+        XCTAssertEqual(try phoneNames().count, 2)
+    }
+
+    func testThePhonesOwnWordsAreNotBroughtBackAsACopy() async throws {
+        let sync = try await startWith("one")
+        try phoneSaves("page.md", "phone")
+        await drive.before("PATCH /upload") {
+            $0.macSaves("page.md", "phone")
+            $0.macSaves("page.md", "mac")
+            $0.before("GET /drive") { $0.macSaves("page.md", "mac later") }
+        }
+        await assertSyncs(sync)
+        await assertSyncs(sync)
+        XCTAssertEqual(try phoneNames().compactMap(phone).sorted(), ["mac", "mac later", "phone"])
+    }
+
+    /// The new account's sign-in lands in the middle of a run.
+    func testChangingAccountWaitsForTheRun() async throws {
+        _ = try await startWith("one")
+        var known = try SyncLedger.load(from: ledger)
+        known.account = "me"
+        try known.save(to: ledger)
+        try phoneSaves("page.md", "phone")
+        await drive.before("PATCH /upload") { $0.macSaves("page.md", "mac") }
+        let box = Box()
+        let sync = try DriveSync(
+            signIn: GoogleSignIn(clientID: "1"), pages: pages, ledger: ledger, tokens: tokens.store
+        ) { [drive, grant = pick()] request in
+            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+            if body.contains("authorization_code") { await drive.changeAccount() }
+            if request.url!.path.contains("/revisions/"), request.httpMethod == "GET" {
+                await box.start(grant)
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            return try await drive.send(request)
+        }
+        await box.set(sync)
+        await sync.sync()
+        try await box.signingIn?.value
+        XCTAssertEqual(Set(try phoneNames().compactMap(phone)), ["phone", "mac"])
+        let state = try SyncLedger.load(from: ledger)
+        XCTAssertEqual(state.account, "someone else")
+        XCTAssertEqual(state.pages, [])
+    }
+
+    private actor Box {
+        private var sync: DriveSync?
+        private(set) var signingIn: Task<Void, Error>?
+        func set(_ sync: DriveSync) { self.sync = sync }
+        func start(_ grant: GoogleSignIn.Grant) {
+            signingIn = Task { [sync] in try await sync!.addPages(from: grant) }
+        }
+    }
+
     // MARK: - The sign-in
 
     func testAnExpiredSignInRenewsItself() async throws {

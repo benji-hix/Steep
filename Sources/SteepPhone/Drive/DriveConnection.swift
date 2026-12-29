@@ -23,27 +23,36 @@ final class DriveConnection {
     private(set) var pagesOnlyHere: [String] = []
 
     let google: GoogleSignIn
-    private let sync: DriveSync?
+    private let open: () throws -> DriveSync
+    private var opened: DriveSync?
     private var looking: Task<Void, Never>?
 
-    init(google: GoogleSignIn, sync: DriveSync?) {
+    init(google: GoogleSignIn, open: @escaping () throws -> DriveSync) {
         self.google = google
-        self.sync = sync
+        self.open = open
     }
 
     convenience init() {
         let google = GoogleSignIn(clientID: Self.clientID)
         let ledger = URL.applicationSupportDirectory.appending(path: "Drive/ledger.json")
-        let sync = Self.clientID.isEmpty ? nil : try? DriveSync(signIn: google, pages: PageFolder.local.url, ledger: ledger)
-        self.init(google: google, sync: sync)
+        self.init(google: google) { try DriveSync(signIn: google, pages: PageFolder.local.url, ledger: ledger) }
     }
 
-    var isSetUp: Bool { sync != nil }
+    var isSetUp: Bool { !google.clientID.isEmpty }
+
+    /// Tried again each time: sync's notes cannot be read when iOS starts the
+    /// app before the iPhone is first unlocked.
+    private func sync() throws -> DriveSync {
+        if let opened { return opened }
+        let sync = try open()
+        opened = sync
+        return sync
+    }
 
     // MARK: - When it runs
 
     func start() {
-        guard looking == nil, sync != nil else { return }
+        guard looking == nil, isSetUp else { return }
         looking = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.syncNow()
@@ -57,7 +66,7 @@ final class DriveConnection {
     func finish(afterSaving save: @escaping @MainActor () async -> Void) {
         looking?.cancel()
         looking = nil
-        guard sync != nil else { return }
+        guard isSetUp else { return }
         let app = UIApplication.shared
         var pass = UIBackgroundTaskIdentifier.invalid
         let end: @MainActor () -> Void = {
@@ -73,10 +82,15 @@ final class DriveConnection {
     }
 
     func syncNow() async {
-        guard let sync else { return }
-        outcome = await sync.sync()
-        waitingPages = (try? await sync.waitingPages()) ?? []
-        pagesOnlyHere = await sync.pagesOnlyHere()
+        guard isSetUp else { return }
+        do {
+            let sync = try sync()
+            outcome = await sync.sync()
+            waitingPages = (try? await sync.waitingPages()) ?? []
+            pagesOnlyHere = await sync.pagesOnlyHere()
+        } catch {
+            outcome = .failed(String(describing: error))
+        }
     }
 
     // MARK: - Setting up
@@ -84,20 +98,18 @@ final class DriveConnection {
     enum Setup: Error { case noFolderPicked }
 
     func chooseFolder(_ callback: URL, for request: GoogleSignIn.Request) async throws {
-        guard let sync else { return }
         let grant = try google.grant(from: callback, for: request)
-        guard try await sync.useFolder(from: grant) else { throw Setup.noFolderPicked }
+        guard try await sync().useFolder(from: grant) else { throw Setup.noFolderPicked }
         await syncNow()
     }
 
     func addPages(_ callback: URL, for request: GoogleSignIn.Request) async throws {
-        guard let sync else { return }
-        try await sync.addPages(from: google.grant(from: callback, for: request))
+        try await sync().addPages(from: google.grant(from: callback, for: request))
         await syncNow()
     }
 
     func signOut() async throws {
-        try await sync?.signOut()
+        try await sync().signOut()
         await syncNow()
     }
 }

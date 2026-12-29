@@ -17,6 +17,9 @@ struct SyncLedger: Codable, Equatable {
         var renamedHere: Bool?
         /// Removed from Drive or out of reach; the only copy is here.
         var onlyHere: Bool?
+        /// The writer has chosen another folder since. If this page is gone from
+        /// Drive, it goes up again there without waiting for an edit.
+        var folderChanged: Bool?
     }
 
     /// Written down before the bytes leave, so an upload whose answer was lost

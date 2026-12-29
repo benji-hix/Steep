@@ -1,6 +1,7 @@
 import SteepPages
 import UIKit
 import XCTest
+@testable import SteepPhone
 @testable import SteepDrive
 
 /// Sync against a page that is open in the real document class.
@@ -98,5 +99,21 @@ final class DriveAndOpenPageTests: XCTestCase {
         XCTAssertEqual(try names(), ["Letter.md"])
         let there = await drive.text("Letter.md")
         XCTAssertEqual(there, "start again")
+    }
+
+    /// iOS can start the app before sync's notes can be read.
+    func testSyncRecoversOnceItsNotesCanBeRead() async throws {
+        let notes = root.appending(path: "blocked.json")
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        let google = GoogleSignIn(clientID: "1")
+        let connection = DriveConnection(google: google) { [pages, drive] in
+            try DriveSync(signIn: google, pages: pages, ledger: notes, tokens: MemoryTokens(nil).store, send: drive.send)
+        }
+        XCTAssertTrue(connection.isSetUp)
+        await connection.syncNow()
+        guard case .failed = connection.outcome else { return XCTFail("\(String(describing: connection.outcome))") }
+        try FileManager.default.removeItem(at: notes)
+        await connection.syncNow()
+        XCTAssertEqual(connection.outcome, .signedOut)
     }
 }

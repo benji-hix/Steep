@@ -53,7 +53,7 @@ struct SettingsView: View {
         case .noFolder: "Pick the folder your pages should go in."
         case .folderMissing: "Steep can’t find its folder in Google Drive. Your pages are safe on this iPhone. Choose a folder to carry on."
         case .waiting: "Google Drive can’t be reached. Your pages are safe on this iPhone and go up later."
-        case .failed: "Google Drive turned Steep away. Your pages are safe on this iPhone."
+        case .failed: "Something went wrong with Google Drive. Your pages are safe on this iPhone, and Steep keeps trying."
         case .stuck(let names): "These couldn’t be synced: \(names.formatted())."
         }
         let waiting = drive.waitingPages.isEmpty ? nil : "Waiting to go up: \(drive.waitingPages.formatted())."

@@ -74,7 +74,11 @@ actor FakeDrive {
                       "md5Checksum": PageFolder.md5(Data(text.utf8))]]
     }
     func setType(_ name: String, _ type: String) { files[id(of: name)!]!.mimeType = type }
-    func trashFolder() { files[Self.folder]!.trashed = true }
+    func trashFolder() {
+        for (id, file) in files where id == Self.folder || file.parent == Self.folder { files[id]!.trashed = true }
+    }
+    func addFolder(_ id: String) { files[id] = File(name: id, mimeType: DriveFile.folderType) }
+    func parent(of name: String) -> String? { files.values.first { $0.name == name && !$0.trashed }?.parent }
 
     func id(of name: String) -> String? { files.first { $0.value.name == name }?.key }
     func content(_ name: String) -> Data? { id(of: name).flatMap { files[$0]!.revisions.last?.content } }

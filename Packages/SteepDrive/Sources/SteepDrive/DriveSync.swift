@@ -32,6 +32,7 @@ public actor DriveSync {
     private var ledger: SyncLedger
     private var running: Task<Outcome, Never>?
     private var runAgain = false
+    private var isSigningIn = false
 
     /// `pages` is the folder the editor saves into. `ledger` is sync's own
     /// notebook, and belongs outside it.
@@ -65,7 +66,7 @@ public actor DriveSync {
         try await signIn(with: grant)
         for id in grant.pickedIDs {
             guard let file = try await client.file(id), file.mimeType == DriveFile.folderType else { continue }
-            try change { $0.folderID = id }
+            try use(folder: id)
             return true
         }
         return false
@@ -74,7 +75,16 @@ public actor DriveSync {
     /// Makes a folder in Drive and uses that.
     public func useNewFolder(named name: String) async throws {
         let made = try await client.createFolder(named: name)
-        try change { $0.folderID = made.id }
+        try use(folder: made.id)
+    }
+
+    /// Pages that are still in Drive stay where they are and keep syncing.
+    private func use(folder id: String) throws {
+        guard id != ledger.folderID else { return }
+        try change { ledger in
+            ledger.folderID = id
+            for index in ledger.pages.indices { ledger.pages[index].folderChanged = true }
+        }
     }
 
     /// Signs in, and brings over the picked pages on the next sync.
@@ -88,7 +98,12 @@ public actor DriveSync {
     }
 
     /// With another account the pages here are new to Drive, and go up afresh.
+    /// A run under way finishes first: it must not carry one account's files
+    /// into another's ledger.
     private func signIn(with grant: GoogleSignIn.Grant) async throws {
+        isSigningIn = true
+        defer { isSigningIn = false }
+        _ = await running?.value
         try await client.signIn(with: grant, redirectURI: signIn.redirectURI)
         let account = try await client.account()
         try change { ledger in
@@ -122,6 +137,7 @@ public actor DriveSync {
     /// Calls during a run join it, and it then goes round once more.
     @discardableResult
     public func sync() async -> Outcome {
+        guard !isSigningIn else { return .waiting }
         if let running {
             runAgain = true
             return await running.value
@@ -156,12 +172,13 @@ public actor DriveSync {
     /// Trouble with the connection or with Google, not with a page.
     private static func passes(_ error: Error) -> Bool {
         error is URLError || error is CancellationError || error as? DriveError == .busy
+            || error as? DriveError == .faulty
     }
 
     private func run(in folderID: String) async throws -> Outcome {
         let listed = try await client.files(in: folderID)
         let known = Set(ledger.pages.map(\.fileID))
-        var stuck: [String] = []
+        var report = Report()
 
         for id in ledger.pages.map(\.fileID) {
             let name = page(id)?.localName ?? id
@@ -175,7 +192,7 @@ public actor DriveSync {
                 }
                 try await reconcile(id, remote: remote, folderID: folderID)
             }
-            if !done { stuck.append(name) }
+            report.add(name, done)
         }
         for id in ledger.picked {
             let done = try await attempt {
@@ -187,41 +204,60 @@ public actor DriveSync {
                 try await bringOver(file, folderID: folderID)
                 try change { $0.picked.removeAll { $0 == id } }
             }
-            if !done { stuck.append(id) }
+            report.add(id, done)
         }
         // The list is from the start of the run. A page dropped since then is not
         // a new one.
         for file in listed where !known.contains(file.id) {
             let done = try await attempt { try await bringOver(file, folderID: folderID) }
-            if !done { stuck.append(file.name) }
+            report.add(file.name, done)
         }
-        for name in try folder.names() where !ledger.pages.contains(where: { $0.localName == name }) {
+        for name in try folder.names() where !takenNames().contains(name) {
             let done = try await attempt {
                 guard let content = try folder.read(name), !content.isEmpty else { return }
                 try await create(named: name, holding: content, in: folderID)
             }
-            if !done { stuck.append(name) }
+            report.add(name, done)
         }
-        return stuck.isEmpty ? .upToDate : .stuck(stuck)
+        return report.outcome
+    }
+
+    private enum Attempt { case done, stuck, later }
+
+    private struct Report {
+        private var stuck: [String] = []
+        private var isWaiting = false
+
+        mutating func add(_ name: String, _ attempt: Attempt) {
+            switch attempt {
+            case .done: break
+            case .stuck: stuck.append(name)
+            case .later: isWaiting = true
+            }
+        }
+
+        var outcome: Outcome { !stuck.isEmpty ? .stuck(stuck) : isWaiting ? .waiting : .upToDate }
     }
 
     /// One page's trouble must not hold up the others. A lost connection or
     /// sign-in is everyone's trouble, and ends the run.
-    private func attempt(_ work: () async throws -> Void) async throws -> Bool {
+    private func attempt(_ work: () async throws -> Void) async throws -> Attempt {
         do {
             try await work()
-            return true
+            return .done
+        } catch DriveError.faulty, URLError.timedOut {
+            return .later
         } catch let error where Self.passes(error) || error as? DriveError == .signedOut {
             throw error
         } catch {
-            return false
+            return .stuck
         }
     }
 
     /// A page in Drive that this device does not have yet.
     private func bringOver(_ file: DriveFile, folderID: String) async throws {
         guard let wanted = PageFolder.localName(for: file), page(file.id) == nil else { return }
-        let known = ledger.pages.map(\.localName)
+        let known = takenNames()
         let untracked = try folder.names().filter { !known.contains($0) }
         // A page of the same name that sync has never seen is compared, not
         // assumed to be the same one.
@@ -251,6 +287,9 @@ public actor DriveSync {
             let content = try folder.read(page.localName)
             let local = content.map(PageFolder.md5)
             switch SyncStep.next(agreed: page.agreed, local: local, remote: remote?.md5Checksum) {
+            case .leave where page.folderChanged == true:
+                try await create(named: page.localName, holding: content!, in: folderID, replacing: id)
+                return
             case .leave:
                 try change(id) { $0.onlyHere = true }
                 return
@@ -258,7 +297,7 @@ public actor DriveSync {
                 try change { $0.pages.removeAll { $0.fileID == id } }
                 return
             case .settle:
-                try change(id) { $0.agreed = local; $0.onlyHere = nil }
+                try change(id) { $0.agreed = local; $0.onlyHere = nil; $0.folderChanged = nil }
                 return
             case .create:
                 // A first try that never arrived goes again under its own ID;
@@ -274,8 +313,10 @@ public actor DriveSync {
             case .keepBoth:
                 // The page here moves aside, taking an open document with it,
                 // and goes up as a page of its own. Drive's keeps the name.
-                let aside = try folder.freeName(for: page.localName, note: "iPhone copy",
-                                                taken: ledger.pages.map(\.localName))
+                let aside = try folder.freeName(for: page.localName, note: "iPhone copy", taken: takenNames())
+                // Nothing is agreed any more. Otherwise a page that happens to
+                // hold the old words would be taken for this one, renamed.
+                try change(id) { $0.agreed = nil }
                 try folder.move(page.localName, to: aside)
             }
             remote = try await client.file(id)
@@ -292,8 +333,13 @@ public actor DriveSync {
             $0.pages.removeAll { $0.fileID == id || $0.fileID == old }
             $0.pages.append(.init(fileID: id, localName: name, driveName: name, upload: upload))
         }
-        try await client.create(id, named: name, in: folderID, holding: content)
-        guard let made = try await client.file(id) else { throw DriveError.garbled }
+        let isNew = try await client.create(id, named: name, in: folderID, holding: content)
+        guard let made = try await client.file(id) else {
+            guard !isNew else { throw DriveError.garbled }
+            // The earlier try got through, and is out of reach since.
+            try await create(named: name, holding: content, in: folderID, replacing: id)
+            return
+        }
         try await confirmUpload(id, remote: made)
     }
 
@@ -314,12 +360,12 @@ public actor DriveSync {
         // Another device saved in the moment between looking and sending. The
         // upload buried its words in the file's history; bring them back. What
         // came after the upload was made from it, or is still the head.
-        let landed = new.firstIndex { $0.md5Checksum == upload.md5 } ?? 0
-        for revision in new[..<landed] where revision.md5Checksum != remote.md5Checksum {
+        // The other device may have saved the same words as well, so it is the
+        // last such revision that counts.
+        let landed = new.lastIndex { $0.md5Checksum == upload.md5 } ?? 0
+        for revision in new[..<landed] where ![remote.md5Checksum, upload.md5].contains(revision.md5Checksum) {
             let content = try await client.download(revision: revision.id, of: id)
-            let name = try folder.freeName(for: page(id)!.localName, note: "other copy",
-                                           taken: ledger.pages.map(\.localName))
-            _ = try folder.write(content, to: name, ifStill: nil)
+            try writeCopy(of: page(id)?.localName ?? remote.name, holding: content)
             try change(id) { $0.upload?.earlierRevisions.insert(revision.id) }
         }
         try change(id) {
@@ -330,29 +376,49 @@ public actor DriveSync {
         }
     }
 
+    /// Another app can take a name between finding it free and writing to it.
+    private func writeCopy(of name: String, holding content: Data) throws {
+        var tried: [String] = []
+        repeat {
+            tried.append(try folder.freeName(for: name, note: "other copy", taken: takenNames() + tried))
+        } while try !folder.write(content, to: tried.last!, ifStill: nil)
+    }
+
     /// False when the page here changed in the meantime.
     private func download(_ file: DriveFile, to name: String, ifStill local: String?) async throws -> Bool {
         let content = try await client.download(file.id)
         let md5 = PageFolder.md5(content)
         guard md5 == file.md5Checksum else { return false }
         guard try folder.write(content, to: name, ifStill: local) else { return false }
-        try change(file.id) { $0.agreed = md5; $0.onlyHere = nil }
+        try change(file.id) { $0.agreed = md5; $0.onlyHere = nil; $0.folderChanged = nil }
         return true
     }
 
     // MARK: - Names
 
+    /// Names that belong to a page, or are about to.
+    private func takenNames(except id: String? = nil) -> [String] {
+        ledger.pages.filter { $0.fileID != id }.flatMap { [$0.localName, $0.movingTo].compactMap(\.self) }
+    }
+
+    /// The page keeps its extension. An open page takes its format from it, and
+    /// one that turned from .md to .txt would lose its bold and italic at the
+    /// next save.
     private func followRename(_ id: String, to file: DriveFile) throws {
-        guard let page = page(id), page.driveName != file.name, let wanted = PageFolder.localName(for: file) else { return }
-        let others = ledger.pages.filter { $0.fileID != id }.map(\.localName)
-        let name = try folder.freeName(for: wanted, own: page.localName, taken: others)
+        guard let page = page(id), page.driveName != file.name, var wanted = PageFolder.localName(for: file) else { return }
+        let own = (page.localName as NSString).pathExtension, new = (wanted as NSString).pathExtension
+        if own.lowercased() != new.lowercased() { wanted = (wanted as NSString).deletingPathExtension + "." + own }
+        let name = try folder.freeName(for: wanted, own: page.localName, taken: takenNames(except: id))
         try change(id) { $0.movingTo = name; $0.driveName = file.name; $0.renamedHere = nil }
         try finishMove(id)
     }
 
     private func finishMove(_ id: String) throws {
-        guard let page = page(id), let name = page.movingTo else { return }
+        guard let page = page(id), var name = page.movingTo else { return }
         if name != page.localName, try folder.names().contains(page.localName) {
+            // Another page can have taken the name since it was chosen.
+            name = try folder.freeName(for: name, own: page.localName, taken: takenNames(except: id))
+            try change(id) { $0.movingTo = name }
             try folder.move(page.localName, to: name)
         }
         try change(id) { $0.localName = name; $0.movingTo = nil }

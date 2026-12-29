@@ -1,5 +1,4 @@
 import SteepCore
-import SteepDrive
 import SteepPages
 import XCTest
 @testable import SteepPhone
@@ -35,7 +34,7 @@ final class PageTests: XCTestCase {
     }
 
     /// Pages are tested without Google Drive.
-    private var noDrive: DriveConnection { DriveConnection(google: GoogleSignIn(clientID: ""), sync: nil) }
+    private var noDrive: DriveConnection { DriveConnection() }
 
     private func openPage(_ contents: String = "") async throws -> Page {
         let url = try PageFolder(url: folder).createPage()
