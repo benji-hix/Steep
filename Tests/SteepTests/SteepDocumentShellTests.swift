@@ -171,8 +171,8 @@ final class SteepDocumentShellTests: XCTestCase {
 
     // MARK: - Change count
 
-    /// ⌘B on a selection registers no undo under TextKit 2, so NSDocument would
-    /// never hear of it; the document's delegate counts it instead.
+    /// ⌘B on a selection changes no text, but registers undo through the change
+    /// contract, and that is what NSDocument counts.
     func testBoldOnASelectionMarksTheDocumentEdited() throws {
         let (doc, tv) = try openInWindow("hello")
         XCTAssertFalse(doc.isDocumentEdited)
@@ -182,6 +182,24 @@ final class SteepDocumentShellTests: XCTestCase {
 
         XCTAssertEqual(doc.runs, [StyledRun(text: "hello", bold: true, italic: false)])
         XCTAssertTrue(doc.isDocumentEdited)
+    }
+
+    /// The document's delegate once counted ⌘B as well, so undoing it left the
+    /// document edited while it matched its file.
+    func testUndoingBoldReturnsTheDocumentToClean() throws {
+        let (doc, tv) = try openInWindow("hello")
+        tv.setSelectedRange(NSRange(location: 0, length: 5))
+        asOneEvent(doc) { tv.toggleBold(nil) }
+        XCTAssertTrue(doc.isDocumentEdited)
+
+        doc.undoManager?.undo()
+        spinRunLoop()
+        XCTAssertEqual(doc.runs, [StyledRun(text: "hello", bold: false, italic: false)])
+        XCTAssertFalse(doc.isDocumentEdited)
+
+        doc.undoManager?.redo()
+        spinRunLoop()
+        XCTAssertTrue(doc.isDocumentEdited, "redo is a change again")
     }
 
     /// With typing and ⌘B as separate events, as the event loop frames them,

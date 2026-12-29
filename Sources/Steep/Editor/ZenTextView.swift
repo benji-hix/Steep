@@ -890,11 +890,10 @@ final class ZenTextView: NSTextView {
         }
         let range = selectedRange()
         if range.length > 0, let storage = textStorage {
-            // An attribute-only edit still has to go through NSTextView's change
-            // contract. A nil replacement string is how AppKit is told
-            // "attributes only", and it is how the document's delegate knows to
-            // count the edit: TextKit 2 registers no undo action for it, so
-            // NSDocument would otherwise never mark the document edited.
+            // An attribute-only edit still goes through NSTextView's change
+            // contract; a nil replacement string is how AppKit is told
+            // "attributes only". That registers undo, which is what NSDocument
+            // counts, and lets a protected file's gate ask first.
             guard shouldChangeText(in: range, replacementString: nil) else { return }
             var faces: [(NSRange, NSFont)] = []
             storage.enumerateAttribute(.font, in: range) { value, run, _ in

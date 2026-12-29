@@ -224,7 +224,11 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     /// through here.
     override func writeSafely(to url: URL, ofType typeName: String,
                               for saveOperation: NSDocument.SaveOperationType) throws {
-        if isProtected, isOriginalFile(url) { throw protectedWriteError }
+        // Nonisolated in the SDK; canAsynchronouslyWrite is false, so AppKit
+        // writes on the main thread.
+        try MainActor.assumeIsolated {
+            if isProtected, isOriginalFile(url) { throw protectedWriteError }
+        }
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
     }
 
@@ -327,12 +331,9 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
             askToEditProtected(in: textView.window)
             return false
         }
-        // A nil replacement is an attribute-only edit (⌘B/⌘I on a selection).
-        // TextKit 2 registers no undo action for it, so NSDocument, which
-        // counts edits through the undo manager, would never mark the document
-        // edited. Text edits are already counted; counting them here too would
-        // leave the document dirty after undoing back to the saved state.
-        if replacementString == nil { updateChangeCount(.changeDone) }
+        // Nothing to count here: text edits and ⌘B/⌘I both register undo, which
+        // is what NSDocument counts. Counting again would leave the document
+        // edited after undoing back to the saved state.
         return true
     }
 }
