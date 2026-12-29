@@ -1,4 +1,5 @@
 import SteepCore
+import SteepPages
 import XCTest
 @testable import SteepPhone
 
@@ -7,13 +8,15 @@ final class PageTests: XCTestCase {
     private var window: UIWindow!
     private var page: PageViewController!
     private var defaults: UserDefaults!
+    private var folder: URL!
     private let suite = "com.benji.SteepPhoneTests.page"
 
     override func setUp() async throws {
         defaults = UserDefaults(suiteName: suite)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        folder = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
         page = PageViewController(
-            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
         )
         window = UIWindow(windowScene: scene)
         window.rootViewController = page
@@ -27,6 +30,16 @@ final class PageTests: XCTestCase {
         window = nil
         page = nil
         defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func openPage(_ contents: String = "") async throws -> Page {
+        let url = try PageFolder(url: folder).createPage()
+        try Data(contents.utf8).write(to: url)
+        let page = Page(fileURL: url)
+        let opened = await page.openPage()
+        XCTAssertTrue(opened)
+        return page
     }
 
     private func attribute(_ key: NSAttributedString.Key, at index: Int = 0) -> Any? {
@@ -53,11 +66,13 @@ final class PageTests: XCTestCase {
         XCTAssertNotNil(attribute(.paragraphStyle))
     }
 
-    func testChangingTheSizeRestylesWhatIsAlreadyWritten() throws {
+    func testChangingTheSizeRestylesWhatIsAlreadyWritten() async throws {
         page.textView.insertText("Hello")
         let preferences = PreferencesStore(defaults: defaults)
         preferences.fontSize = 24
-        let bigger = PageViewController(themeStore: ThemeStore(defaults: defaults), preferences: preferences)
+        let bigger = PageViewController(
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: preferences
+        )
         window.rootViewController = bigger
         bigger.updatePropertiesIfNeeded()
         bigger.textView.insertText("Hello")
@@ -90,5 +105,54 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(view.smartQuotesType, .no)
         XCTAssertEqual(view.smartDashesType, .no)
         XCTAssertNotNil(view.textLayoutManager, "the page should stay on TextKit 2")
+    }
+
+    // MARK: - Saving
+
+    func testTypingOnThePageReachesTheFile() async throws {
+        page.textView.insertText("Hello")
+        let saved = await page.page.saveNow()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try String(contentsOf: page.page.fileURL, encoding: .utf8), "Hello")
+    }
+
+    /// Restyling repaints everything; it must not lose a face or write a file.
+    func testAnOpenedPageIsStyledWithoutCountingAsAnEdit() async throws {
+        let opened = PageViewController(
+            page: try await openPage("one **two**"),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = opened
+        opened.updatePropertiesIfNeeded()
+        let storage = opened.textView.textStorage
+        let font = try XCTUnwrap(storage.attribute(.font, at: 5, effectiveRange: nil) as? UIFont)
+        XCTAssertEqual(font.fontName, SteepFont.bold)
+        XCTAssertNotNil(storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil))
+        XCTAssertFalse(opened.page.hasUnsavedChanges)
+        XCTAssertEqual(opened.textView.selectedRange.location, 7, "ready to carry on writing")
+    }
+
+    /// Typed as a keyboard does it: UITextInput's own `insertText` skips the
+    /// delegate, so the question is put to the delegate directly.
+    func testEditingAProtectedPageAsksFirst() async throws {
+        let lossy = "see [the site](https://example.com)"
+        let opened = PageViewController(
+            page: try await openPage(lossy),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = opened
+        opened.updatePropertiesIfNeeded()
+        let view = opened.textView
+        let end = view.selectedRange
+        func mayEdit() -> Bool? { view.delegate?.textView?(view, shouldChangeTextIn: end, replacementText: "x") }
+
+        XCTAssertEqual(mayEdit(), false)
+        let alert = try XCTUnwrap(opened.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.actions.map(\.title), ["Duplicate", "Edit Anyway", "Cancel"])
+        XCTAssertEqual(view.text, "see the site")
+        XCTAssertEqual(try String(contentsOf: opened.page.fileURL, encoding: .utf8), lossy)
+
+        opened.page.editAnyway()
+        XCTAssertEqual(mayEdit(), true)
     }
 }

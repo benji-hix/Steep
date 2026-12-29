@@ -4,9 +4,9 @@ import UIKit
 /// The page. It puts down exactly what is typed: nothing corrected, suggested
 /// or marked, as on the Mac.
 final class PageTextView: UITextView {
-    init() {
-        // A nil container gives UITextView its own TextKit 2 stack.
-        super.init(frame: .zero, textContainer: nil)
+    /// `container` is the page's own, so typing edits the page directly.
+    init(container: NSTextContainer) {
+        super.init(frame: .zero, textContainer: container)
         autocorrectionType = .no
         spellCheckingType = .no
         autocapitalizationType = .none

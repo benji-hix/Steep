@@ -20,9 +20,8 @@ public struct TextFileFormat: Equatable, Sendable {
 /// `decode` also reports whether the file survives the trip back: a file is
 /// lossless when encoding what was decoded, with the format read from it,
 /// gives back the same bytes. Markdown outside the dialect (links, code spans,
-/// a lone `_x_`) and mixed line endings
-/// fail that check, and the document protects such files from being
-/// overwritten.
+/// a lone `_x_`) and mixed line endings fail that check, and the document
+/// protects such files from being overwritten.
 public enum DocumentCodec {
     public struct Decoded: Sendable {
         public var runs: [StyledRun]

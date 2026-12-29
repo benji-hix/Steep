@@ -10,6 +10,8 @@ options:
 packages:
   SteepCore:
     path: Packages/SteepCore
+  SteepPages:
+    path: Packages/SteepPages
 
 targets:
   Steep:
@@ -143,6 +145,7 @@ targets:
           ENABLE_TESTABILITY: YES
     dependencies:
       - package: SteepCore
+      - package: SteepPages
 
   SteepPhoneTests:
     type: bundle.unit-test
