@@ -27,6 +27,8 @@ Steep is a macOS writing app with a small iPhone app beside it (below); everythi
 - **Saving encodes off the main thread.** `contents(forType:)` takes a `Snapshot`; `writeContents` encodes it. At 50,000 words the encoding takes about 0.2 s in a debug build.
 - **A protected file (§1) is refused in `save` and again in `writeContents`**, not by throwing from `contents(forType:)`, so every caller hears back. The first edit asks: Duplicate, Edit Anyway or Cancel.
 - **Neither side of a conflict is dropped.** What is in the file is compared by content with the bytes the page last read or wrote, because UIDocument stops reloading a page once it has saved it. A page with nothing unsaved shows the new version. A page with unsaved words keeps them on screen, and its next save first keeps the version it found as "name other version.md"; if that cannot be written, the save fails and both stay as they are. Words typed during a reload stay too. Sync should coordinate with `.forMerging`, which makes the page save first; `.forReplacing` does not. A write that is not coordinated is noticed only at the next save.
+- **Bold and italic are read from `WrittenFace`, not the drawn font.** A text storage swaps the font of every character Crimson Pro lacks (emoji, Japanese) as each edit ends, and the replacement forgets the face. `Page` notes the face just before, in `willProcessEditing`. The Mac does not yet (§5).
+- **The page keeps the type it was read as.** Renaming `.md` to `.txt` while it is open does not flatten it. A new version that is not UTF-8 is not shown; the next save keeps it beside the page.
 - **Close with `closePage()`.** UIDocument closes even when the last save failed, and never answers a second close; `closePage` stays open holding the words, and answers.
 - Open a new page with `openPage()` after creating its file. A page that was only saved, never opened, does not reload.
 
@@ -147,6 +149,8 @@ What each phase changed, the bugs fixed since and what was checked live are in `
 ## 5. Deliberate debt and open items
 
 **Scroll animation duration — a known limit, deliberately unchanged.** `kineticDuration` floors at 0.68s at every distance, so a one-line move still animates for 0.68s and each keystroke restarts it. Measured: harmless at any realistic rate (lines every 0.35s and 1.4s, continuous prose at 20 insertions/sec all hold the caret near 50%), but at ~50 lines/sec the deficit compounds until the caret leaves the viewport. Lowering the floor would change the tuned feel of every scroll, so it waits on owner judgement.
+
+**Known bug: the Mac drops bold and italic on characters Crimson Pro lacks.** Opening and saving `**日本語**` writes `日本語`, and `**a 😀 b**` becomes `**a** 😀 **b**` (measured through `SteepDocument`, 2026-12-29). The words are never lost. The fix is the phone's: note the face with `WrittenFace` from a storage delegate in `SteepDocument`, and read `typingAttributes` and the selection through it in `ZenTextView`.
 
 **Kept as-is, on purpose:**
 - Kill-line takes the newline too, unlike macOS's own ⌃K (owner, 2026-11-21): in prose most lines on screen are soft wraps.
