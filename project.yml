@@ -82,6 +82,86 @@ targets:
     dependencies:
       - target: Steep
 
+  # The iPhone app. Product and bundle id match the Mac app's; the module is
+  # SteepPhone so the two never get confused in code.
+  SteepPhone:
+    type: application
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: Sources/SteepPhone
+    info:
+      path: Sources/SteepPhone/App/Info.plist
+      properties:
+        CFBundleDisplayName: Steep
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UTImportedTypeDeclarations:   # the same type the Mac app declares
+          - UTTypeIdentifier: net.daringfireball.markdown
+            UTTypeDescription: Markdown Document
+            UTTypeConformsTo:
+              - public.plain-text
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - md
+                - markdown
+                - mdown
+              public.mime-type:
+                - text/markdown
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Page
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate"
+    settings:
+      base:
+        PRODUCT_NAME: Steep
+        PRODUCT_MODULE_NAME: SteepPhone
+        PRODUCT_BUNDLE_IDENTIFIER: com.benji.Steep
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        # Its icon comes with step E7 of the iPhone plan.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        # The Mac has its own Steep under this bundle id.
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: NZ384HDUYS
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
+    dependencies:
+      - package: SteepCore
+
+  SteepPhoneTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.1"
+    sources:
+      - path: Tests/SteepPhoneTests
+    settings:
+      base:
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        PRODUCT_BUNDLE_IDENTIFIER: com.benji.SteepPhoneTests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        DEVELOPMENT_TEAM: NZ384HDUYS
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Steep.app/Steep"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: SteepPhone
+
 schemes:
   Steep:
     build:
@@ -96,3 +176,12 @@ schemes:
       # declared so it does not depend on that.
       commandLineArguments:
         "-ApplePersistenceIgnoreState YES": true
+
+  SteepPhone:
+    build:
+      targets:
+        SteepPhone: all
+        SteepPhoneTests: [test]
+    test:
+      targets:
+        - SteepPhoneTests
