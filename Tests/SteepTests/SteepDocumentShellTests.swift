@@ -222,16 +222,36 @@ final class SteepDocumentShellTests: XCTestCase {
     // MARK: - Opening
 
     /// Opening a file once left the window itself with the keyboard, so typing
-    /// went nowhere until a click.
-    func testAnOpenedFileIsReadyToType() throws {
+    /// went nowhere until a click: the editor can be made well before it joins
+    /// its window.
+    func testAnEditorThatJoinsItsWindowLateTakesTheKeyboard() throws {
         let (doc, _) = try openFile("hello")
-        doc.makeWindowControllers()
-        let window = try XCTUnwrap(doc.windowControllers.first?.window)
+        let editor = attachEditor(to: doc)
         spinRunLoop()
-        window.contentView?.layoutSubtreeIfNeeded()
+
+        let content = NSView(frame: editor.frame)
+        let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        content.addSubview(editor)
         spinRunLoop()
-        let editor = try XCTUnwrap(doc.editor)
-        XCTAssertTrue(window.firstResponder === editor, "\(String(describing: window.firstResponder))")
+        XCTAssertTrue(window.firstResponder === editor)
+    }
+
+    /// But never from something already using it, such as the palette's field.
+    func testAnEditorDoesNotTakeTheKeyboardFromAnotherView() throws {
+        let (doc, _) = try openFile("hello")
+        let editor = attachEditor(to: doc)
+        let content = NSView(frame: editor.frame)
+        let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        let other = NSTextView(frame: editor.frame)
+        content.addSubview(other)
+        window.makeFirstResponder(other)
+        content.addSubview(editor)
+        spinRunLoop()
+        XCTAssertTrue(window.firstResponder === other)
     }
 
     // MARK: - Undo and the current look
