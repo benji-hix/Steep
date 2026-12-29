@@ -43,7 +43,6 @@ struct ZenTextViewRepresentable: NSViewRepresentable {
         )
         textView.scrollSpeed = preferences.scrollSpeed
         document.editor = textView
-        wire(textView)
 
         // Sync coordinator tracking state to avoid redundant calls on first updateNSView
         context.coordinator.lastFontSize = CGFloat(preferences.fontSize)
@@ -53,11 +52,6 @@ struct ZenTextViewRepresentable: NSViewRepresentable {
         context.coordinator.lastScrollSpeed = preferences.scrollSpeed
 
         scrollView.documentView = textView
-        // The window doesn't exist yet; claim first responder once it does
-        // so the user can type immediately on launch.
-        DispatchQueue.main.async {
-            textView.window?.makeFirstResponder(textView)
-        }
         return scrollView
     }
 
@@ -95,17 +89,9 @@ struct ZenTextViewRepresentable: NSViewRepresentable {
             context.coordinator.lastFocusRequestID = focusRequestID
             textView.window?.makeFirstResponder(textView)
         }
-
-        wire(textView)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
-
-    private func wire(_ textView: ZenTextView) {
-        let prefs = preferences
-        textView.onIncreaseFontSize = { prefs.setFontSize(prefs.fontSize + 1) }
-        textView.onDecreaseFontSize = { prefs.setFontSize(prefs.fontSize - 1) }
-    }
 
     // MARK: - Coordinator
 

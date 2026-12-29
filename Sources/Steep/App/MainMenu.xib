@@ -139,6 +139,34 @@
 </items>
 </menu>
 </menuItem>
+<menuItem title="Format" id="m300">
+<modifierMask key="keyEquivalentModifierMask"/>
+<menu key="submenu" title="Format" id="m301">
+<items>
+<menuItem title="Bold" keyEquivalent="b" id="m302">
+<modifierMask key="keyEquivalentModifierMask" command="YES"/>
+<connections><action selector="toggleBold:" target="-1" id="m303"/></connections>
+</menuItem>
+<menuItem title="Italic" keyEquivalent="i" id="m304">
+<modifierMask key="keyEquivalentModifierMask" command="YES"/>
+<connections><action selector="toggleItalic:" target="-1" id="m305"/></connections>
+</menuItem>
+<menuItem isSeparatorItem="YES" id="m306"/>
+<menuItem title="Bigger" keyEquivalent="+" id="m307">
+<modifierMask key="keyEquivalentModifierMask" command="YES"/>
+<connections><action selector="increaseFontSize:" target="-1" id="m308"/></connections>
+</menuItem>
+<menuItem title="Bigger" keyEquivalent="=" hidden="YES" allowsKeyEquivalentWhenHidden="YES" id="m309">
+<modifierMask key="keyEquivalentModifierMask" command="YES"/>
+<connections><action selector="increaseFontSize:" target="-1" id="m310"/></connections>
+</menuItem>
+<menuItem title="Smaller" keyEquivalent="-" id="m311">
+<modifierMask key="keyEquivalentModifierMask" command="YES"/>
+<connections><action selector="decreaseFontSize:" target="-1" id="m312"/></connections>
+</menuItem>
+</items>
+</menu>
+</menuItem>
 <menuItem title="View" id="m073">
 <modifierMask key="keyEquivalentModifierMask"/>
 <menu key="submenu" title="View" id="m072">

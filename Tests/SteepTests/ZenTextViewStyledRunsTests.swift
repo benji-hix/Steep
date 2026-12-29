@@ -47,11 +47,7 @@ final class ZenTextViewStyledRunsTests: XCTestCase {
     func testBoldToggleProducesBoldRun() {
         let tv = makeView()
         tv.insertText("a", replacementRange: NSRange(location: 0, length: 0))
-        tv.keyDown(with: NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
-            windowNumber: 0, context: nil, characters: "b", charactersIgnoringModifiers: "b",
-            isARepeat: false, keyCode: 11
-        )!)
+        tv.toggleBold(nil)
         tv.insertText("b", replacementRange: NSRange(location: 1, length: 0))
         XCTAssertEqual(tv.styledRuns, [run("a"), run("b", bold: true)])
     }

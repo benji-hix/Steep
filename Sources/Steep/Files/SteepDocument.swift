@@ -96,11 +96,20 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     /// The steps stay together: the scroll anchor and the undo stack both refer
     /// to the old content, and the new content arrives as bare faces.
     func replaceContent(with runs: [StyledRun]) {
+        let caret = editor?.selectedRange().location
         editor?.invalidateScrollAnchor()
         undoManager?.removeAllActions()
         textStorage.setAttributedString(
             PasteNormalizer.attributedString(runs: runs, baseAttributes: [:])
         )
+        // A reload, such as after another device changed the file, keeps the
+        // writer's place as nearly as the new text allows.
+        if let caret {
+            let text = textStorage.string as NSString
+            // Never inside an emoji or an accented letter.
+            let place = caret < text.length ? text.rangeOfComposedCharacterSequence(at: caret).location : text.length
+            editor?.setSelectedRange(NSRange(location: place, length: 0))
+        }
         editor?.restyleContent()
     }
 
@@ -116,11 +125,11 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
                        completionHandler: @escaping (Error?) -> Void) {
         let type = UTType(typeName) ?? .plainText
         guard PlainTextConversionGate.shouldAsk(before: saveOperation, to: type, runs: runs,
-                                                defaults: conversionDefaults) else {
+                                                preferences: preferences) else {
             performSave(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
             return
         }
-        askBeforeFlattening(windowForSheet, conversionDefaults) { approved in
+        askBeforeFlattening(windowForSheet, preferences) { approved in
             if approved {
                 self.performSave(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
             } else {
@@ -155,12 +164,13 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
         }
     }
 
-    /// Where the flatten warning reads and records its suppression; tests
-    /// use their own suite.
-    var conversionDefaults: UserDefaults = .standard
+    /// Where the flatten warning reads and records its suppression: the app's
+    /// store, so Settings always shows the live answer. Tests set their own.
+    lazy var preferences: PreferencesStore =
+        (NSApp.delegate as? AppDelegate)?.preferencesStore ?? PreferencesStore()
 
     /// Shows the flatten warning; tests replace it.
-    var askBeforeFlattening: @MainActor (NSWindow?, UserDefaults, @escaping @MainActor (Bool) -> Void) -> Void
+    var askBeforeFlattening: @MainActor (NSWindow?, PreferencesStore, @escaping @MainActor (Bool) -> Void) -> Void
         = PlainTextConversionGate.presentWarning
 
     /// After a user save to plain text the file holds no formatting, so the
@@ -214,7 +224,11 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     /// through here.
     override func writeSafely(to url: URL, ofType typeName: String,
                               for saveOperation: NSDocument.SaveOperationType) throws {
-        if isProtected, isOriginalFile(url) { throw protectedWriteError }
+        // Nonisolated in the SDK; canAsynchronouslyWrite is false, so AppKit
+        // writes on the main thread.
+        try MainActor.assumeIsolated {
+            if isProtected, isOriginalFile(url) { throw protectedWriteError }
+        }
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
     }
 
@@ -317,12 +331,9 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
             askToEditProtected(in: textView.window)
             return false
         }
-        // A nil replacement is an attribute-only edit (⌘B/⌘I on a selection).
-        // TextKit 2 registers no undo action for it, so NSDocument, which
-        // counts edits through the undo manager, would never mark the document
-        // edited. Text edits are already counted; counting them here too would
-        // leave the document dirty after undoing back to the saved state.
-        if replacementString == nil { updateChangeCount(.changeDone) }
+        // Nothing to count here: text edits and ⌘B/⌘I both register undo, which
+        // is what NSDocument counts. Counting again would leave the document
+        // edited after undoing back to the saved state.
         return true
     }
 }

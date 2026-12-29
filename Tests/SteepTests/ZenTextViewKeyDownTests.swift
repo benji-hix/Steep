@@ -6,7 +6,8 @@ import AppKit
 /// Characterization of the keyDown dispatch that ZenTextView itself owns —
 /// the chords with no menu equivalent. Menu-equivalent chords (⌘S, ⌘N, …)
 /// are dispatched by AppKit's menu system before keyDown and are covered by
-/// the menu wiring, not here.
+/// the menu wiring (`FormatMenuTests`), not here. The Format menu's bold and
+/// italic actions are called directly.
 @MainActor
 final class ZenTextViewKeyDownTests: XCTestCase {
 
@@ -27,32 +28,20 @@ final class ZenTextViewKeyDownTests: XCTestCase {
         )!
     }
 
-    func testCmdPlusAndMinusFireFontSizeCallbacks() {
-        let tv = makeView()
-        var increased = false
-        var decreased = false
-        tv.onIncreaseFontSize = { increased = true }
-        tv.onDecreaseFontSize = { decreased = true }
-        tv.keyDown(with: chord("=", keyCode: 24))
-        tv.keyDown(with: chord("-", keyCode: 27))
-        XCTAssertTrue(increased)
-        XCTAssertTrue(decreased)
-    }
-
     func testCmdBTogglesBoldTypingAttribute() {
         let tv = makeView()
-        tv.keyDown(with: chord("b", keyCode: 11))
+        tv.toggleBold(nil)
         let font = tv.typingAttributes[.font] as? NSFont
         XCTAssertEqual(font?.fontName, SteepFont.bold)
 
-        tv.keyDown(with: chord("b", keyCode: 11))
+        tv.toggleBold(nil)
         let font2 = tv.typingAttributes[.font] as? NSFont
         XCTAssertEqual(font2?.fontName, SteepFont.regular)
     }
 
     func testCmdITogglesItalicTypingAttribute() {
         let tv = makeView()
-        tv.keyDown(with: chord("i", keyCode: 34))
+        tv.toggleItalic(nil)
         let font = tv.typingAttributes[.font] as? NSFont
         XCTAssertEqual(font?.fontName, SteepFont.italic)
     }
@@ -62,8 +51,8 @@ final class ZenTextViewKeyDownTests: XCTestCase {
         tv.formattingEnabled = false
         let before = (tv.typingAttributes[.font] as? NSFont)?.fontName
 
-        tv.keyDown(with: chord("b", keyCode: 11))
-        tv.keyDown(with: chord("i", keyCode: 34))
+        tv.toggleBold(nil)
+        tv.toggleItalic(nil)
 
         let after = (tv.typingAttributes[.font] as? NSFont)?.fontName
         XCTAssertEqual(after, before)

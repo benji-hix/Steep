@@ -7,6 +7,20 @@ struct StyledRun: Equatable {
     var italic: Bool
 }
 
+extension [StyledRun] {
+    /// Adds text, joining it to the last run when the faces match. Appends in
+    /// place: copying the last run out and back copied all its text every
+    /// time, so pasting a long manuscript took time in the square of its
+    /// length.
+    mutating func append(_ text: some StringProtocol, bold: Bool, italic: Bool) {
+        if let last = indices.last, self[last].bold == bold, self[last].italic == italic {
+            self[last].text.append(contentsOf: text)
+        } else {
+            append(StyledRun(text: String(text), bold: bold, italic: italic))
+        }
+    }
+}
+
 extension StyledRun {
     /// Faithful snapshot of an attributed string as styled runs — text
     /// verbatim (whitespace and newlines included), the app's font faces
@@ -22,15 +36,7 @@ extension StyledRun {
         var runs: [StyledRun] = []
         attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
             let font = value as? NSFont
-            let bold = isBold(font)
-            let italic = isItalic(font)
-            let text = nsString.substring(with: range)
-            if var last = runs.last, last.bold == bold, last.italic == italic {
-                last.text += text
-                runs[runs.count - 1] = last
-            } else {
-                runs.append(StyledRun(text: text, bold: bold, italic: italic))
-            }
+            runs.append(nsString.substring(with: range), bold: isBold(font), italic: isItalic(font))
         }
         return runs
     }
@@ -65,15 +71,6 @@ enum PasteNormalizer {
         var runs: [StyledRun] = []
         var atLineStart = true
 
-        func append(_ ch: Character, bold: Bool, italic: Bool) {
-            if var last = runs.last, last.bold == bold, last.italic == italic {
-                last.text.append(ch)
-                runs[runs.count - 1] = last
-            } else {
-                runs.append(StyledRun(text: String(ch), bold: bold, italic: italic))
-            }
-        }
-
         let full = NSRange(location: 0, length: source.length)
         let nsString = source.string as NSString
 
@@ -85,16 +82,16 @@ enum PasteNormalizer {
             for ch in nsString.substring(with: range) {
                 switch ch {
                 case "\n", "\r", "\r\n":
-                    append("\n", bold: false, italic: false)
+                    runs.append("\n", bold: false, italic: false)
                     atLineStart = true
                 case "\u{2028}", "\u{2029}":
-                    append(ch, bold: false, italic: false)
+                    runs.append(String(ch), bold: false, italic: false)
                     atLineStart = true
                 default:
                     if atLineStart, ch == " " || ch == "\t" {
                         continue  // drop leading whitespace
                     }
-                    append(ch, bold: bold, italic: italic)
+                    runs.append(String(ch), bold: bold, italic: italic)
                     atLineStart = false
                 }
             }

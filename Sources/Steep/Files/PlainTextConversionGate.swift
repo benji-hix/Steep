@@ -14,23 +14,22 @@ import UniformTypeIdentifiers
 /// Anyway" once silently wrote nothing.
 @MainActor
 enum PlainTextConversionGate {
-    static let suppressKey = "steep.prefs.suppressPlainTextConversionWarning"
-
     /// Would this content lose formatting the user has not already agreed to
     /// lose?
-    static func needsApproval(runs: [StyledRun], defaults: UserDefaults = .standard) -> Bool {
-        guard !defaults.bool(forKey: suppressKey) else { return false }
+    static func needsApproval(runs: [StyledRun], preferences: PreferencesStore) -> Bool {
+        guard preferences.warnBeforeFlatteningFormatting else { return false }
         return runs.contains { $0.bold || $0.italic }
     }
 
     /// Whether this save should ask before it writes. Only a Save or Save As
     /// the user asked for: an autosave runs unprompted while they write, and
     /// after Save Anyway to plain text the file already holds no formatting
-    /// to protect.
+    /// to protect. `runs` is read only when the rest says yes: gathering it
+    /// walks the whole document, and most saves are markdown autosaves.
     static func shouldAsk(before operation: NSDocument.SaveOperationType, to type: UTType,
-                          runs: [StyledRun], defaults: UserDefaults = .standard) -> Bool {
+                          runs: @autoclosure () -> [StyledRun], preferences: PreferencesStore) -> Bool {
         guard isUserSave(operation), !type.conforms(to: SteepDocument.markdownType) else { return false }
-        return needsApproval(runs: runs, defaults: defaults)
+        return needsApproval(runs: runs(), preferences: preferences)
     }
 
     /// Save and Save As, listed rather than "not an autosave", so a save
@@ -46,7 +45,7 @@ enum PlainTextConversionGate {
     /// whether the save may go ahead. Ticking the suppression box records the
     /// choice for future saves; the current save still honours the button
     /// that was clicked.
-    static func presentWarning(on window: NSWindow?, defaults: UserDefaults,
+    static func presentWarning(on window: NSWindow?, preferences: PreferencesStore,
                                completion: @escaping @MainActor (Bool) -> Void) {
         let alert = NSAlert()
         alert.messageText = "Save as plain text?"
@@ -58,7 +57,7 @@ enum PlainTextConversionGate {
 
         let finish: @MainActor (NSApplication.ModalResponse) -> Void = { response in
             if alert.suppressionButton?.state == .on {
-                defaults.set(true, forKey: suppressKey)
+                preferences.warnBeforeFlatteningFormatting = false
             }
             completion(response == .alertFirstButtonReturn)
         }

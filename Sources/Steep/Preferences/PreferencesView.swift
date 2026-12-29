@@ -185,9 +185,6 @@ private struct GeneralTabView: View {
             .padding(.horizontal, 40)
             .padding(.vertical, 30)
         }
-        // The warning's suppression checkbox writes UserDefaults directly, so
-        // re-read it here rather than showing this session's stale copy.
-        .onAppear { prefs.reloadFlattenWarning() }
     }
 }
 
@@ -274,6 +271,11 @@ private struct KeybindingsTabView: View {
         // editor, where these bindings are matched on every keystroke.
         guard modifiers & ~CGEventFlags.maskShift.rawValue != 0 else {
             conflictMessage = "Use at least one of ⌃, ⌥ or ⌘."
+            return
+        }
+        // The menu answers its own chords first, so the action would never run.
+        if let title = MenuShortcut.title(matching: event, in: NSApp.mainMenu) {
+            conflictMessage = "Already used by: \(title)"
             return
         }
         do {

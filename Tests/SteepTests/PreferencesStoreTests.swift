@@ -33,19 +33,21 @@ final class PreferencesStoreTests: XCTestCase {
 
     // MARK: - Flatten warning
     //
-    // Stored inverted against the gate's *suppress* key, so an off-by-one in
+    // Stored inverted, under a *suppress* key, so an off-by-one in
     // the negation would silently disable the warning for everyone.
+
+    private let suppressKey = "steep.prefs.suppressPlainTextConversionWarning"
 
     func testFlattenWarningIsOnByDefault() {
         XCTAssertTrue(store.warnBeforeFlatteningFormatting)
         XCTAssertFalse(UserDefaults(suiteName: "test-prefs")!
-            .bool(forKey: PlainTextConversionGate.suppressKey))
+            .bool(forKey: suppressKey))
     }
 
     func testTurningTheWarningOffSuppressesTheGate() {
         store.warnBeforeFlatteningFormatting = false
         XCTAssertTrue(UserDefaults(suiteName: "test-prefs")!
-            .bool(forKey: PlainTextConversionGate.suppressKey))
+            .bool(forKey: suppressKey))
 
         let reopened = PreferencesStore(defaults: UserDefaults(suiteName: "test-prefs")!)
         XCTAssertFalse(reopened.warnBeforeFlatteningFormatting)
@@ -55,27 +57,18 @@ final class PreferencesStoreTests: XCTestCase {
         store.warnBeforeFlatteningFormatting = false
         store.warnBeforeFlatteningFormatting = true
         XCTAssertFalse(UserDefaults(suiteName: "test-prefs")!
-            .bool(forKey: PlainTextConversionGate.suppressKey))
+            .bool(forKey: suppressKey))
     }
 
-    /// The alert's suppression checkbox writes the key behind the store's back.
-    /// Settings has to re-read it or it shows the previous session's answer.
-    func testReloadPicksUpSuppressionWrittenByTheAlert() {
-        XCTAssertTrue(store.warnBeforeFlatteningFormatting)
+    func testShortcutPanelDelayIsClamped() {
+        store.shortcutsAutoDismissDelay = .max
+        XCTAssertEqual(store.shortcutsAutoDismissDelay, 600)
+        store.shortcutsAutoDismissDelay = 0
+        XCTAssertEqual(store.shortcutsAutoDismissDelay, 1)
 
-        UserDefaults(suiteName: "test-prefs")!
-            .set(true, forKey: PlainTextConversionGate.suppressKey)
-        XCTAssertTrue(store.warnBeforeFlatteningFormatting, "stale until reloaded — the bug this guards")
-
-        store.reloadFlattenWarning()
-        XCTAssertFalse(store.warnBeforeFlatteningFormatting)
-    }
-
-    func testReloadIsANoOpWhenNothingChanged() {
-        store.reloadFlattenWarning()
-        XCTAssertTrue(store.warnBeforeFlatteningFormatting)
-        XCTAssertFalse(UserDefaults(suiteName: "test-prefs")!
-            .bool(forKey: PlainTextConversionGate.suppressKey))
+        UserDefaults(suiteName: "test-prefs")!.set(Int.max, forKey: "steep.prefs.shortcutsAutoDismissDelay")
+        XCTAssertEqual(PreferencesStore(defaults: UserDefaults(suiteName: "test-prefs")!).shortcutsAutoDismissDelay, 600,
+                       "a value saved before the limit existed")
     }
 
     func testFontSizeClampedOnSave() {

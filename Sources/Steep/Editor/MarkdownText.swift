@@ -95,12 +95,7 @@ enum MarkdownText {
             let italic = intent.contains(.emphasized)
             let text = String(attributed.characters[run.range])
             guard !text.isEmpty else { continue }
-            if var last = runs.last, last.bold == bold, last.italic == italic {
-                last.text += text
-                runs[runs.count - 1] = last
-            } else {
-                runs.append(StyledRun(text: text, bold: bold, italic: italic))
-            }
+            runs.append(text, bold: bold, italic: italic)
         }
         return runs
     }

@@ -16,10 +16,13 @@ struct GrainBackground: View {
             Color(nsColor: themeStore.displayedBackgroundColor)
                 .ignoresSafeArea()
 
-            // Cross-fade gradient overlays (light themes have a vignette, dark ones have none).
+            // Cross-fade gradient overlays (light themes have a vignette, dark
+            // ones have none). The outgoing theme's layers exist only mid-fade.
             ZStack {
-                previous.gradientOverlay
-                    .opacity(1 - progress)
+                if progress < 1 {
+                    previous.gradientOverlay
+                        .opacity(1 - progress)
+                }
                 theme.gradientOverlay
                     .opacity(progress)
             }
@@ -28,32 +31,30 @@ struct GrainBackground: View {
             if let grain = grainImage {
                 // Cross-fade the grain blend mode by stacking two passes.
                 ZStack {
-                    Image(nsImage: grain)
-                        .resizable(resizingMode: .tile)
-                        .opacity(0.055 * (1 - progress))
-                        .blendMode(previous.grainIsLight ? .screen : .multiply)
-                    Image(nsImage: grain)
-                        .resizable(resizingMode: .tile)
-                        .opacity(0.055 * progress)
-                        .blendMode(theme.grainIsLight ? .screen : .multiply)
+                    if progress < 1 {
+                        grainLayer(grain, for: previous, opacity: 1 - progress)
+                    }
+                    grainLayer(grain, for: theme, opacity: progress)
                 }
                 .ignoresSafeArea()
             }
         }
-        .task(id: theme) {
-            grainImage = await makeGrainImage()
-        }
+        .task { grainImage = await Self.grain.value }
     }
 
-    private func makeGrainImage() async -> NSImage? {
-        await Task.detached(priority: .userInitiated) {
-            let size = CGSize(width: 512, height: 512)
-            guard let filter = CIFilter(name: "CIRandomGenerator"),
-                  let output = filter.outputImage else { return nil }
-            let cropped = output.cropped(to: CGRect(origin: .zero, size: size))
-            let context = CIContext()
-            guard let cgImage = context.createCGImage(cropped, from: cropped.extent) else { return nil }
-            return NSImage(cgImage: cgImage, size: size)
-        }.value
+    private func grainLayer(_ grain: NSImage, for theme: Theme, opacity: Double) -> some View {
+        Image(nsImage: grain)
+            .resizable(resizingMode: .tile)
+            .opacity(0.055 * opacity)
+            .blendMode(theme.grainIsLight ? .screen : .multiply)
+    }
+
+    /// The same noise for every theme and window, so it is made once.
+    private static let grain = Task.detached(priority: .userInitiated) { () -> NSImage? in
+        let size = CGSize(width: 512, height: 512)
+        guard let output = CIFilter(name: "CIRandomGenerator")?.outputImage else { return nil }
+        let cropped = output.cropped(to: CGRect(origin: .zero, size: size))
+        guard let cgImage = CIContext().createCGImage(cropped, from: cropped.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: size)
     }
 }

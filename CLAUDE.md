@@ -119,7 +119,7 @@ UIKit-only names compile on macOS and are never called.
   chords are set in code. `ARCHITECTURE.md` §1 and §4 have the details; read them before
   touching launch, window chrome, document types or the save path.
 - **Edit counting.** NSDocument marks a document edited only through undo groups. A new edit
-  path must register undo, or call `updateChangeCount` if it cannot (attribute-only edits do).
+  path must register undo, or call `updateChangeCount` only if it cannot; doing both counts twice.
   Every save breaks the editor's typing coalescing, or typing after a save is never counted.
   Tests have no event loop, so they frame each event with an explicit undo group
   (`SteepDocumentShellTests`).

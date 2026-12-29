@@ -13,12 +13,7 @@ final class ZenTextView: NSTextView {
     /// 1.0 is the tuned default; the Settings slider exposes 0.4 ... 2.0.
     var scrollSpeed: Double = 1.0
 
-    var onIncreaseFontSize: (() -> Void)?
-    var onDecreaseFontSize: (() -> Void)?
-
-    // Last committed scroll target. Used only to short-circuit redundant
-    // retargets (sub-pixel rounding, repeated selection notifications). NaN
-    // means "uninitialized — next recenter must run."
+    // Last committed scroll target; NaN until the first recenter.
     //
     // Internal rather than private so tests can assert the recenter *decision*
     // without depending on the animation that applies it: `animator()` does not
@@ -26,6 +21,15 @@ final class ZenTextView: NSTextView {
     // display is asleep. NaN there would mean no target was ever computed —
     // exactly the defect fixed on 2026-07-26.
     private(set) var currentScrollTarget: CGFloat = .nan
+
+    // True while an animated scroll is on its way to `currentScrollTarget`.
+    // The count tells a superseded animation's completion from the last one's.
+    private var isScrolling = false
+    private var scrollCount = 0
+
+    // Between the start and end of a trackpad scroll, coasting included.
+    private var isLiveScrolling = false
+    private var recentersAfterLiveScroll = false
 
     // Document-character offset of the start of the paragraph currently
     // being held centered. nil means "no paragraph anchored — next recenter
@@ -36,6 +40,15 @@ final class ZenTextView: NSTextView {
     // NSTextView is SwiftUI-hosted, so we drive it ourselves.
     private var blinkTimer: Timer?
     private var cursorOn: Bool = true
+    private var caretRepaintPending = false
+    private static let blinkInterval: TimeInterval = 0.53
+
+    /// Whether typing would land here. The caret shows only while it would:
+    /// not in a window behind this one, nor behind the palette's search field.
+    /// Tests replace it, because their windows are never key.
+    var isTypingTarget: @MainActor (ZenTextView) -> Bool = { view in
+        view.window?.isKeyWindow == true && view.window?.firstResponder === view
+    }
 
     // Dedicated subview for our caret. Adding it as an NSView (rather than
     // drawing into NSTextView's draw(_:)) means AppKit handles dirty-rect
@@ -93,6 +106,10 @@ final class ZenTextView: NSTextView {
         isAutomaticTextCompletionEnabled     = false
         isGrammarCheckingEnabled             = false
         isContinuousSpellCheckingEnabled     = false
+        // Suggestions the system draws on the page (DESIGN.md: only the words).
+        inlinePredictionType                 = .no
+        mathExpressionCompletionType         = .no
+        writingToolsBehavior                 = .none
         drawsBackground                      = false
         backgroundColor                      = .clear
         textContainerInset                   = NSSize(width: 0, height: 48)
@@ -106,6 +123,13 @@ final class ZenTextView: NSTextView {
             name: NSTextView.didChangeSelectionNotification,
             object: self
         )
+
+        // Undo restores deleted text with the attributes it had when deleted.
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(undoManagerDidRestore(_:)), name: name, object: nil
+            )
+        }
 
         addSubview(cursorView)
     }
@@ -148,16 +172,37 @@ final class ZenTextView: NSTextView {
                 name: NSView.frameDidChangeNotification,
                 object: scrollView
             )
+            for (name, selector) in [
+                (NSScrollView.willStartLiveScrollNotification, #selector(liveScrollWillStart(_:))),
+                (NSScrollView.didLiveScrollNotification, #selector(liveScrollDidMove(_:))),
+                (NSScrollView.didEndLiveScrollNotification, #selector(liveScrollDidEnd(_:))),
+            ] {
+                NotificationCenter.default.addObserver(self, selector: selector, name: name, object: scrollView)
+            }
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowKeyStateDidChange(_:)), name: name, object: window
+            )
         }
         // TK2 NSTextView renders its caret via an NSTextInsertionIndicator
         // subview, not via drawInsertionPoint. Hide any that are already
         // present so our custom draw can take over.
         hideSystemInsertionIndicators()
-        startCursorBlink()
+        updateCaretFocus()
         DispatchQueue.main.async { [weak self] in
+            self?.claimUnusedKeyboard()
             self?.updateTypewriterInsets()
             self?.recenter(animated: false)
         }
+    }
+
+    /// Typing works as soon as a window opens. Asked for once the view is in
+    /// its window: when a file is opened, that can be later than the run-loop
+    /// turn after the view is made.
+    private func claimUnusedKeyboard() {
+        guard let window, window.firstResponder === window else { return }
+        window.makeFirstResponder(self)
     }
 
     /// New insertion-indicator views can be added at any time. Catch each
@@ -225,6 +270,9 @@ final class ZenTextView: NSTextView {
         invalidateScrollAnchor()
         updateTypewriterInsets()
         recenter(animated: false)
+        // The text moved without an edit; the drawn caret would only follow at
+        // the next blink.
+        resetCursorBlink()
     }
 
 
@@ -240,6 +288,8 @@ final class ZenTextView: NSTextView {
     /// wholesale text replacement (file open / new doc) so the next
     /// recenter is unconditional.
     func invalidateScrollAnchor() {
+        // A scroll still under way is heading for a place in the old layout.
+        stopScrolling()
         currentScrollTarget = .nan
         centeredParagraphOffset = nil
     }
@@ -255,48 +305,178 @@ final class ZenTextView: NSTextView {
 
     @objc private func handleSelectionChange(_ note: Notification) {
         resetCursorBlink()
-        // NSTextView may re-add or un-hide the system insertion indicator
-        // when the caret moves — re-suppress on every selection change.
-        hideSystemInsertionIndicators()
         // Defer one runloop turn so layout from the triggering edit has
         // settled before we ask TK2 for the caret rect.
         DispatchQueue.main.async { [weak self] in
             self?.recenter(animated: true)
-            self?.hideSystemInsertionIndicators()
         }
     }
 
     /// The single source of truth for viewport position. Computes the
     /// target Y from the caret, then either snaps or animates the clip
-    /// view's bounds origin. Re-issuing the same target is a no-op.
+    /// view's bounds origin. A target the page is already at, or already on
+    /// its way to, is a no-op.
     private func recenter(animated: Bool) {
-        guard let scrollView = enclosingScrollView else { return }
         // Active selection ranges shouldn't move the viewport — ⌘A,
         // shift-arrow, drag-select would otherwise jump us.
         if selectedRange().length > 0 { return }
         guard let target = caretCenterTargetY() else { return }
 
+        scroll(to: target, animated: animated, correctionsLeft: 3)
+    }
+
+    private func scroll(to wanted: CGFloat, animated: Bool, correctionsLeft: Int) {
+        guard let scrollView = enclosingScrollView else { return }
+        let target = makeRoom(for: wanted)
+        let caret = selectedRange()
+        let intended = caretMidY().map { $0 - target }
+
         if !animated {
-            currentScrollTarget = target
-            scrollView.contentView.setBoundsOrigin(NSPoint(x: 0, y: target))
-            scrollView.reflectScrolledClipView(scrollView.contentView)
+            snap(to: target)
+            let thisScroll = scrollCount
+            DispatchQueue.main.async { [weak self] in
+                // A newer scroll, such as the second of a pair of resizes, has
+                // its own place for the caret.
+                guard let self, self.scrollCount == thisScroll else { return }
+                self.correctLanding(of: caret, intended: intended, animated: false, left: correctionsLeft)
+            }
             return
         }
 
-        if abs(target - currentScrollTarget) < 0.5 { return }
         let currentY = scrollView.contentView.bounds.origin.y
-        let distance = abs(target - currentY)
+        let needed = TypewriterScroll.needsScroll(
+            to: target, viewportY: currentY, inFlightTarget: isScrolling ? currentScrollTarget : nil
+        )
         currentScrollTarget = target
+        guard needed else { return }
+        if isLiveScrolling { recentersAfterLiveScroll = true }
 
-        NSAnimationContext.runAnimationGroup { ctx in
+        let distance = abs(target - currentY)
+        isScrolling = true
+        scrollCount += 1
+        let thisScroll = scrollCount
+        NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = kineticDuration(forDistance: distance)
             ctx.timingFunction = kineticTiming(forDistance: distance)
             ctx.allowsImplicitAnimation = true
             scrollView.contentView.animator().setBoundsOrigin(
                 NSPoint(x: 0, y: target)
             )
-        }
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.scrollCount == thisScroll else { return }
+                self.isScrolling = false
+                self.correctLanding(of: caret, intended: intended, animated: true, left: correctionsLeft)
+            }
+        })
         scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    /// TextKit 2 only estimates the height of text it has not laid out, so a
+    /// jump or a reload deep in a long file aims at a guess, and the caret's
+    /// line moves once the text around it is real. Look again on arrival. Small
+    /// differences are left alone, so ordinary typing never scrolls twice.
+    private func correctLanding(of caret: NSRange, intended: CGFloat?, animated: Bool, left: Int) {
+        guard left > 0, let intended, !isScrolling, !isLiveScrolling, selectedRange() == caret,
+              let clip = enclosingScrollView?.contentView else { return }
+        // Whether the viewport has been laid out by now is a race. Unless it
+        // has, the caret still measures as the guess and the check passes.
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+        // That can move the caret's line without an edit.
+        updateCursorView()
+        guard let caretY = caretMidY(),
+              abs(caretY - clip.bounds.origin.y - intended) > clip.bounds.height * 0.1 else { return }
+        // To the place in the window already chosen, not a fresh decision.
+        scroll(to: max(0, (caretY - intended).rounded()), animated: animated, correctionsLeft: left - 1)
+    }
+
+    /// The view grows to fit its text on the next layout pass, and until then
+    /// the clip view stops at the old bottom edge, which after a restyle or a
+    /// resize can be screens short of the caret. Grow it now, but only as far
+    /// as the text and its inset reach: past that the page would show blank
+    /// space and then drop back. Returns the place the page can really go.
+    private func makeRoom(for y: CGFloat) -> CGFloat {
+        guard let clip = enclosingScrollView?.contentView, let tlm = textLayoutManager,
+              y + clip.bounds.height > frame.height else { return y }
+        let end = tlm.documentRange.endLocation
+        ensureParagraphLayout(containing: end, tlm: tlm)
+        guard let lastLine = caretSegmentFrame(at: end, tlm: tlm) else { return y }
+        let bottom = max(frame.height, lastLine.maxY + textContainerOrigin.y + textContainerInset.height)
+        let reachable = max(0, min(y, bottom - clip.bounds.height))
+        let needed = reachable + clip.bounds.height
+        if needed > frame.height { setFrameSize(NSSize(width: frame.width, height: needed)) }
+        return reachable
+    }
+
+    /// Puts the viewport at `y` at once, replacing any scroll still under way.
+    private func snap(to y: CGFloat) {
+        guard let clip = enclosingScrollView?.contentView else { return }
+        let origin = NSPoint(x: 0, y: y)
+        scrollCount += 1
+        if isScrolling {
+            isScrolling = false
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                clip.animator().setBoundsOrigin(origin)
+            }
+        }
+        currentScrollTarget = y
+        clip.setBoundsOrigin(origin)
+        enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
+    // The reader's hand wins over a scroll that is still settling. Typing wins
+    // over the page coasting after the hand has gone.
+
+    @objc private func liveScrollWillStart(_ note: Notification) {
+        isLiveScrolling = true
+        recentersAfterLiveScroll = false
+        stopScrolling()
+    }
+
+    /// A mouse wheel without gestures sends only this, with no start or end.
+    @objc private func liveScrollDidMove(_ note: Notification) {
+        if !isLiveScrolling { stopScrolling() }
+    }
+
+    @objc private func liveScrollDidEnd(_ note: Notification) {
+        isLiveScrolling = false
+        guard recentersAfterLiveScroll else { return }
+        recentersAfterLiveScroll = false
+        // Coasting may have carried the page off since the keystroke.
+        stopScrolling()
+        recenter(animated: true)
+    }
+
+    private func stopScrolling() {
+        guard isScrolling, let clip = enclosingScrollView?.contentView else { return }
+        snap(to: clip.bounds.origin.y)
+    }
+
+    /// Where the caret's line sits below the top of the viewport, or nil when
+    /// it is off screen or the typewriter inset is not in place yet. Mid-scroll
+    /// it is measured from where the scroll is going.
+    private func caretViewportOffset() -> CGFloat? {
+        guard let scrollView = enclosingScrollView,
+              abs(textContainerInset.height - scrollView.contentSize.height / 2) <= 1,
+              let caretY = caretMidY() else { return nil }
+        let top = isScrolling ? currentScrollTarget : scrollView.contentView.bounds.origin.y
+        let offset = caretY - top
+        return (0...scrollView.contentSize.height).contains(offset) ? offset : nil
+    }
+
+    private func caretMidY() -> CGFloat? {
+        guard let tlm = textLayoutManager else { return nil }
+        let caret = tlm.textSelections.first?.textRanges.first?.location ?? tlm.documentRange.location
+        ensureParagraphLayout(containing: caret, tlm: tlm)
+        return caretSegmentFrame(at: caret, tlm: tlm).map { $0.midY + textContainerOrigin.y }
+    }
+
+    /// Restyling grows or shrinks everything above the caret. Keep the line
+    /// being written where the eye left it.
+    private func holdCaret(at offset: CGFloat) {
+        guard let caretY = caretMidY() else { return }
+        scroll(to: max(0, (caretY - offset).rounded()), animated: false, correctionsLeft: 3)
     }
 
     /// Distance-scaled animation duration, divided by the user's
@@ -346,21 +526,11 @@ final class ZenTextView: NSTextView {
             caret = tlm.documentRange.location
         }
 
-        let caretRange = NSTextRange(location: caret)
         // TK2 layout is lazy. Force the caret region current before we
         // ask for geometry — otherwise we read pre-edit rects.
-        tlm.ensureLayout(for: caretRange)
+        tlm.ensureLayout(for: NSTextRange(location: caret))
 
-        var caretFrame: CGRect = .null
-        tlm.enumerateTextSegments(
-            in: caretRange,
-            type: .selection,
-            options: [.rangeNotRequired]
-        ) { _, segmentFrame, _, _ in
-            caretFrame = segmentFrame
-            return false
-        }
-        guard !caretFrame.isNull,
+        guard let caretFrame = caretSegmentFrame(at: caret, tlm: tlm),
               let fragment = layoutFragment(atOrBefore: caret, tlm: tlm),
               let elementRange = fragment.textElement?.elementRange else {
             return nil
@@ -411,7 +581,6 @@ final class ZenTextView: NSTextView {
               let tlm = textLayoutManager else { return nil }
         let caret = tlm.textSelections.first?.textRanges.first?.location
             ?? tlm.documentRange.location
-        let caretRange = NSTextRange(location: caret)
         // TK2 layout is lazy. Ensuring only the zero-length caret *location*
         // is not enough right after an edit: the enclosing line's fragment
         // geometry stays stale for one runloop, which renders the caret a
@@ -421,16 +590,7 @@ final class ZenTextView: NSTextView {
         // post-edit geometry on the first paint.
         ensureParagraphLayout(containing: caret, tlm: tlm)
 
-        var caretFrame: CGRect = .null
-        tlm.enumerateTextSegments(
-            in: caretRange,
-            type: .selection,
-            options: [.rangeNotRequired]
-        ) { _, segmentFrame, _, _ in
-            caretFrame = segmentFrame
-            return false
-        }
-        guard !caretFrame.isNull else { return nil }
+        guard let caretFrame = caretSegmentFrame(at: caret, tlm: tlm) else { return nil }
 
         let font = typingAttributes[.font] as? NSFont ?? NSFont.systemFont(ofSize: 18)
         let baselineY = preciseBaselineY(at: caret, caretFrame: caretFrame, tlm: tlm)
@@ -460,6 +620,20 @@ final class ZenTextView: NSTextView {
             width: 1.0,
             height: max(1, cursorBottomY - cursorTopY)
         )
+    }
+
+    /// The caret's line box in container coordinates.
+    private func caretSegmentFrame(at caret: NSTextLocation, tlm: NSTextLayoutManager) -> CGRect? {
+        var frame: CGRect?
+        tlm.enumerateTextSegments(
+            in: NSTextRange(location: caret),
+            type: .selection,
+            options: [.rangeNotRequired]
+        ) { _, segmentFrame, _, _ in
+            frame = segmentFrame
+            return false
+        }
+        return frame
     }
 
     /// Force TK2 to lay out the *paragraph* containing `caret`, not just the
@@ -533,13 +707,11 @@ final class ZenTextView: NSTextView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        guard cursorOn, let bar = currentCursorBarRect() else {
+        // The timer runs only while this view has the keyboard.
+        guard blinkTimer != nil, cursorOn, let bar = currentCursorBarRect() else {
             cursorView.isHidden = true
             return
         }
-        // 0.85 alpha softens the 1pt bar against the page; the exact value
-        // is tuned by eye, not derived from the theme.
-        cursorView.color = insertionPointColor.withAlphaComponent(0.85)
         cursorView.frame = bar
         cursorView.isHidden = false
     }
@@ -551,19 +723,51 @@ final class ZenTextView: NSTextView {
         cursorView.isHidden ? nil : cursorView.frame
     }
 
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { updateCaretFocusSoon() }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { updateCaretFocusSoon() }
+        return accepted
+    }
+
+    /// The window records its new first responder only after these calls return.
+    private func updateCaretFocusSoon() {
+        DispatchQueue.main.async { [weak self] in self?.updateCaretFocus() }
+    }
+
+    @objc private func windowKeyStateDidChange(_ note: Notification) {
+        updateCaretFocus()
+    }
+
+    /// Shows and blinks the caret while this view has the keyboard; hides it
+    /// and stops the timer otherwise.
+    func updateCaretFocus() {
+        if window != nil, isTypingTarget(self) {
+            startCursorBlink()
+        } else {
+            stopCursorBlink()
+            updateCursorView()
+        }
+    }
+
     private func startCursorBlink() {
-        stopCursorBlink()
+        guard blinkTimer == nil else { return resetCursorBlink() }
         cursorOn = true
-        updateCursorView()
-        let timer = Timer(timeInterval: 0.53, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.blinkInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self = self else { return }
+                guard let self = self, self.blinkTimer != nil else { return }
                 self.cursorOn.toggle()
                 self.updateCursorView()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         blinkTimer = timer
+        updateCursorView()
     }
 
     private func stopCursorBlink() {
@@ -576,10 +780,10 @@ final class ZenTextView: NSTextView {
     /// after user activity (typing, clicking, arrow keys), and repaint it
     /// wherever the text now puts it.
     func resetCursorBlink() {
-        guard blinkTimer != nil else { return }
+        guard let blinkTimer else { return }
         cursorOn = true
+        blinkTimer.fireDate = Date(timeIntervalSinceNow: Self.blinkInterval)
         updateCursorView()
-        startCursorBlink()
         // The synchronous paint above can read a stale line-fragment origin:
         // right after an edit TK2 has invalidated the caret line's layout but
         // hasn't run the viewport-layout pass that assigns the fragment's final
@@ -589,7 +793,12 @@ final class ZenTextView: NSTextView {
         // does. Re-paint one runloop later — the same deferral handleSelection
         // change already uses for recenter — so the caret snaps to the correct
         // position within a frame instead of waiting half a second for a blink.
+        // One keystroke resets twice (selection, then text); one repaint serves
+        // both.
+        guard !caretRepaintPending else { return }
+        caretRepaintPending = true
         DispatchQueue.main.async { [weak self] in
+            self?.caretRepaintPending = false
             self?.updateCursorView()
         }
     }
@@ -618,7 +827,9 @@ final class ZenTextView: NSTextView {
     /// style or colour.
     func restyleContent() {
         if let font = appliedFont {
-            applyFont(size: font.size, lineHeightMultiple: font.lineHeightMultiple)
+            // New content: the caret's old place in the window means nothing,
+            // and the recenter that follows finds the new one.
+            applyFont(size: font.size, lineHeightMultiple: font.lineHeightMultiple, holdsCaret: false)
         }
         if let colors = appliedColors {
             applyColors(text: colors.text, cursor: colors.cursor, selection: colors.selection)
@@ -631,8 +842,11 @@ final class ZenTextView: NSTextView {
 
     func applyColors(text: NSColor, cursor: NSColor, selection: NSColor) {
         appliedColors = (text, cursor, selection)
-        textColor                  = text
-        insertionPointColor        = cursor
+        // The caret is ours; AppKit's own is hidden, and clear in case it
+        // shows for a frame. 0.85 alpha softens the 1pt bar against the page;
+        // the exact value is tuned by eye, not derived from the theme.
+        insertionPointColor        = .clear
+        cursorView.color           = cursor.withAlphaComponent(0.85)
         selectedTextAttributes     = [.backgroundColor: selection]
         var attrs = typingAttributes
         attrs[.foregroundColor] = text
@@ -646,34 +860,91 @@ final class ZenTextView: NSTextView {
         }
     }
 
-    func applyFont(size: CGFloat, lineHeightMultiple: CGFloat) {
+    func applyFont(size: CGFloat, lineHeightMultiple: CGFloat, holdsCaret: Bool = true) {
         appliedFont = (size, lineHeightMultiple)
+        let heldOffset = holdsCaret ? caretViewportOffset() : nil
         // Restyling moves the text without an edit or a selection change, so
-        // nothing else repaints the drawn caret: it would sit where the old
-        // size put it until the next blink tick.
-        defer { resetCursorBlink() }
-        let pStyle = NSMutableParagraphStyle()
-        pStyle.lineHeightMultiple = lineHeightMultiple
-        pStyle.paragraphSpacing = 4
-        pStyle.firstLineHeadIndent = size * 2
-        let regularFont = NSFont(name: SteepFont.regular, size: size) ?? NSFont.systemFont(ofSize: size)
+        // nothing else moves the page or repaints the drawn caret.
+        defer {
+            if let heldOffset {
+                holdCaret(at: heldOffset)
+                // Again once the viewport has laid out at the new size.
+                DispatchQueue.main.async { [weak self] in self?.holdCaret(at: heldOffset) }
+            }
+            resetCursorBlink()
+        }
+        let pStyle = Self.paragraphStyle(size: size, lineHeightMultiple: lineHeightMultiple)
         // Merge, not replace: typing attributes also carry the theme colour
         // and any face ⌘B/⌘I armed for the next typing. Text typed after
         // ⌘+/⌘− would otherwise draw in default black, in the regular face.
         var attrs = typingAttributes
-        let armed = attrs[.font] as? NSFont
-        let armedName = fontName(bold: isBoldFont(armed), italic: isItalicFont(armed))
-        attrs[.font] = NSFont(name: armedName, size: size) ?? regularFont
+        attrs[.font] = appFont(like: attrs[.font] as? NSFont, size: size)
         attrs[.paragraphStyle] = pStyle
         typingAttributes = attrs
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
         storage.enumerateAttribute(.font, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            let name = fontName(bold: isBoldFont(value as? NSFont), italic: isItalicFont(value as? NSFont))
-            let font = NSFont(name: name, size: size) ?? regularFont
-            storage.addAttributes([.font: font, .paragraphStyle: pStyle], range: range)
+            storage.addAttributes(
+                [.font: appFont(like: value as? NSFont, size: size), .paragraphStyle: pStyle], range: range
+            )
         }
         storage.endEditing()
+    }
+
+    private static func paragraphStyle(size: CGFloat, lineHeightMultiple: CGFloat) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineHeightMultiple = lineHeightMultiple
+        style.paragraphSpacing = 4
+        style.firstLineHeadIndent = size * 2
+        return style
+    }
+
+    /// The app's face with the same bold and italic as `font`.
+    private func appFont(like font: NSFont?, size: CGFloat) -> NSFont {
+        NSFont(name: fontName(bold: isBoldFont(font), italic: isItalicFont(font)), size: size)
+            ?? NSFont.systemFont(ofSize: size)
+    }
+
+    @objc private func undoManagerDidRestore(_ note: Notification) {
+        guard let manager = undoManager, note.object as? UndoManager === manager else { return }
+        restyleRestoredText()
+    }
+
+    /// Theme and size changes restyle the text that is there at the time, so
+    /// text brought back by undo still wears the old ones: Jasmine's ink is
+    /// invisible on Oolong's page. Touches only what is out of date, so an
+    /// ordinary undo changes nothing.
+    private func restyleRestoredText() {
+        guard let storage = textStorage, let appliedFont, let appliedColors else { return }
+        let size = appliedFont.size
+        let current: [NSAttributedString.Key: Any] = [
+            .paragraphStyle: Self.paragraphStyle(size: size, lineHeightMultiple: appliedFont.lineHeightMultiple),
+            .foregroundColor: appliedColors.text,
+        ]
+        func isCurrent(_ attrs: [NSAttributedString.Key: Any]) -> Bool {
+            (attrs[.font] as? NSFont)?.pointSize == size
+                && current.allSatisfy { key, value in (attrs[key] as? NSObject) == (value as? NSObject) }
+        }
+        func updated(_ attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+            var new = current
+            new[.font] = appFont(like: attrs[.font] as? NSFont, size: size)
+            return new
+        }
+
+        var stale: [(NSRange, [NSAttributedString.Key: Any])] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
+            if !isCurrent(attrs) { stale.append((range, updated(attrs))) }
+        }
+        if !stale.isEmpty {
+            storage.beginEditing()
+            for (range, attrs) in stale { storage.addAttributes(attrs, range: range) }
+            storage.endEditing()
+        }
+        // NSTextView takes these from the text beside the caret.
+        if !isCurrent(typingAttributes) {
+            typingAttributes = typingAttributes.merging(updated(typingAttributes)) { $1 }
+        }
+        resetCursorBlink()
     }
 
     // MARK: - Bold / Italic
@@ -685,16 +956,16 @@ final class ZenTextView: NSTextView {
         PasteNormalizer.fontName(bold: bold, italic: italic)
     }
 
-    private func toggleBold() {
-        let currentFont = selectedFont()
-        let newName = fontName(bold: !isBoldFont(currentFont), italic: isItalicFont(currentFont))
-        applyFontVariant(named: newName, size: currentFont?.pointSize ?? CGFloat(16))
+    // Menu actions (Format menu). Plain-text documents ignore them with no
+    // beep, so the items stay enabled there.
+    @objc func toggleBold(_ sender: Any?) {
+        let bold = !isBoldFont(selectedFont())
+        applyFace { (bold, self.isItalicFont($0)) }
     }
 
-    private func toggleItalic() {
-        let currentFont = selectedFont()
-        let newName = fontName(bold: isBoldFont(currentFont), italic: !isItalicFont(currentFont))
-        applyFontVariant(named: newName, size: currentFont?.pointSize ?? CGFloat(16))
+    @objc func toggleItalic(_ sender: Any?) {
+        let italic = !isItalicFont(selectedFont())
+        applyFace { (self.isBoldFont($0), italic) }
     }
 
     private func selectedFont() -> NSFont? {
@@ -705,22 +976,31 @@ final class ZenTextView: NSTextView {
         return typingAttributes[.font] as? NSFont
     }
 
-    private func applyFontVariant(named name: String, size: CGFloat) {
-        guard let newFont = NSFont(name: name, size: size) else { return }
+    /// Gives the selection, run by run, and the next typing the face that
+    /// `face` picks for their current font, so ⌘B leaves italics alone.
+    private func applyFace(_ face: (NSFont?) -> (bold: Bool, italic: Bool)) {
+        guard formattingEnabled else { return }
+        func font(for old: NSFont?) -> NSFont? {
+            let (bold, italic) = face(old)
+            return NSFont(name: fontName(bold: bold, italic: italic), size: old?.pointSize ?? 16)
+        }
         let range = selectedRange()
-        if range.length > 0 {
-            // An attribute-only edit still has to go through NSTextView's change
-            // contract. A nil replacement string is how AppKit is told
-            // "attributes only", and it is how the document's delegate knows to
-            // count the edit: TextKit 2 registers no undo action for it, so
-            // NSDocument would otherwise never mark the document edited.
+        if range.length > 0, let storage = textStorage {
+            // An attribute-only edit still goes through NSTextView's change
+            // contract; a nil replacement string is how AppKit is told
+            // "attributes only". That registers undo, which is what NSDocument
+            // counts, and lets a protected file's gate ask first.
             guard shouldChangeText(in: range, replacementString: nil) else { return }
-            textStorage?.addAttribute(.font, value: newFont, range: range)
+            var faces: [(NSRange, NSFont)] = []
+            storage.enumerateAttribute(.font, in: range) { value, run, _ in
+                if let new = font(for: value as? NSFont) { faces.append((run, new)) }
+            }
+            storage.beginEditing()
+            for (run, new) in faces { storage.addAttribute(.font, value: new, range: run) }
+            storage.endEditing()
             didChangeText()
         }
-        var attrs = typingAttributes
-        attrs[.font] = newFont
-        typingAttributes = attrs
+        if let new = font(for: typingAttributes[.font] as? NSFont) { typingAttributes[.font] = new }
     }
 
     // MARK: - Paste / Drag normalization
@@ -762,22 +1042,10 @@ final class ZenTextView: NSTextView {
     // MARK: - keyDown
 
     override func keyDown(with event: NSEvent) {
-        let flags  = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let cmd    = flags.contains(.command)
-        let shift  = flags.contains(.shift)
-        let ctrl   = flags.contains(.control)
-
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         // Only chords with no menu equivalent live here — AppKit dispatches
         // menu key equivalents before keyDown, so menu-backed shortcuts
-        // (⌘S, ⌘N, ⌘Z, ⌘P, …) never reach this method.
-        // keyCode constants: B=11, I=34, +=24, -=27
-        // In plain-text documents the formatting chords are consumed with no
-        // reaction at all — no beep, no fallthrough.
-        if cmd && !shift && !ctrl && event.keyCode == 11 { if formattingEnabled { toggleBold() };   return }  // ⌘B
-        if cmd && !shift && !ctrl && event.keyCode == 34 { if formattingEnabled { toggleItalic() }; return }  // ⌘I
-        if cmd && !shift && !ctrl && event.keyCode == 24 { onIncreaseFontSize?(); return }  // ⌘+
-        if cmd && !shift && !ctrl && event.keyCode == 27 { onDecreaseFontSize?(); return }  // ⌘-
-
+        // (⌘S, ⌘B, ⌘+, …) never reach this method.
         let pressed = ShortcutBinding(
             keyCode: event.keyCode,
             modifiers: UInt64(flags.rawValue) & ShortcutBinding.modifierMask

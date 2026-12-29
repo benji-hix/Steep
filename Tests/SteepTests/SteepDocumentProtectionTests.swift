@@ -83,13 +83,6 @@ final class SteepDocumentProtectionTests: XCTestCase {
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!)
     }
 
-    private func chord(_ tv: ZenTextView, _ character: String, keyCode: UInt16, _ flags: NSEvent.ModifierFlags) {
-        tv.keyDown(with: NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
-            windowNumber: 0, context: nil, characters: character,
-            charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!)
-    }
-
     private func save(_ doc: SteepDocument, to url: URL, as type: UTType? = nil,
                       _ operation: NSDocument.SaveOperationType) -> Error? {
         var result: Error?
@@ -251,7 +244,7 @@ final class SteepDocumentProtectionTests: XCTestCase {
     func testBoldOnASelectionAsksAndDoesNotMarkEdited() throws {
         let (doc, tv, prompts) = try openInWindow(lossy)
         tv.setSelectedRange(NSRange(location: 0, length: 3))
-        refused(doc) { chord(tv, "b", keyCode: 11, [.command]) }
+        refused(doc) { tv.toggleBold(nil) }
 
         XCTAssertEqual(prompts.count, 1)
         XCTAssertFalse(doc.isDocumentEdited)

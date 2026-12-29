@@ -113,4 +113,29 @@ final class TypewriterScrollTests: XCTestCase {
         let t = TypewriterScroll.target(for: input(caretMinY: 480, caretMaxY: 720))
         XCTAssertNil(t)
     }
+
+    // MARK: - Whether to move
+
+    /// The view once compared with the last target alone. Scroll up to reread,
+    /// type (the page returns), scroll up again, type on the same line: same
+    /// target as last time, so the page stayed away and typing went unseen.
+    func testReturnsAfterTheReaderScrollsAwayTwice() {
+        let line = { (viewportY: CGFloat) in
+            self.input(caretMinY: 5000, caretMaxY: 5038, viewportY: viewportY, viewportHeight: 650)
+        }
+        let first = TypewriterScroll.target(for: line(2600))
+        let second = TypewriterScroll.target(for: line(2800))
+        XCTAssertEqual(first, 4805)
+        XCTAssertEqual(second, first, "the caret has not moved, so neither has the target")
+        XCTAssertTrue(TypewriterScroll.needsScroll(to: 4805, viewportY: 2800, inFlightTarget: nil))
+    }
+
+    func testAScrollUnderWayIsNotRestartedForTheSameTarget() {
+        XCTAssertFalse(TypewriterScroll.needsScroll(to: 4805, viewportY: 2800, inFlightTarget: 4805))
+        XCTAssertTrue(TypewriterScroll.needsScroll(to: 4843, viewportY: 2800, inFlightTarget: 4805))
+    }
+
+    func testAPageAlreadyInPlaceStaysPut() {
+        XCTAssertFalse(TypewriterScroll.needsScroll(to: 4805, viewportY: 4805, inFlightTarget: nil))
+    }
 }
