@@ -329,8 +329,12 @@ final class ZenTextView: NSTextView {
 
         if !animated {
             snap(to: target)
+            let thisScroll = scrollCount
             DispatchQueue.main.async { [weak self] in
-                self?.correctLanding(of: caret, intended: intended, animated: false, left: correctionsLeft)
+                // A newer scroll, such as the second of a pair of resizes, has
+                // its own place for the caret.
+                guard let self, self.scrollCount == thisScroll else { return }
+                self.correctLanding(of: caret, intended: intended, animated: false, left: correctionsLeft)
             }
             return
         }
@@ -380,9 +384,9 @@ final class ZenTextView: NSTextView {
     private func snap(to y: CGFloat) {
         guard let clip = enclosingScrollView?.contentView else { return }
         let origin = NSPoint(x: 0, y: y)
+        scrollCount += 1
         if isScrolling {
             isScrolling = false
-            scrollCount += 1
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 clip.animator().setBoundsOrigin(origin)
@@ -444,7 +448,7 @@ final class ZenTextView: NSTextView {
     /// being written where the eye left it.
     private func holdCaret(at offset: CGFloat) {
         guard let caretY = caretMidY() else { return }
-        snap(to: max(0, (caretY - offset).rounded()))
+        scroll(to: max(0, (caretY - offset).rounded()), animated: false, correctionsLeft: 3)
     }
 
     /// Distance-scaled animation duration, divided by the user's
