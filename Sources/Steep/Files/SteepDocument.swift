@@ -102,7 +102,6 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
         textStorage.setAttributedString(
             PasteNormalizer.attributedString(runs: runs, baseAttributes: [:])
         )
-        editor?.restyleContent()
         // A reload, such as after another device changed the file, keeps the
         // writer's place as nearly as the new text allows.
         if let caret {
@@ -111,6 +110,7 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
             let place = caret < text.length ? text.rangeOfComposedCharacterSequence(at: caret).location : text.length
             editor?.setSelectedRange(NSRange(location: place, length: 0))
         }
+        editor?.restyleContent()
     }
 
     // MARK: - Writing

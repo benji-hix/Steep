@@ -14,7 +14,10 @@ enum MenuShortcut {
     }
 
     private static func matches(_ item: NSMenuItem, key: String, modifiers: NSEvent.ModifierFlags) -> Bool {
-        guard item.keyEquivalent.lowercased() == key.lowercased() else { return false }
+        // Globe-key items, such as the system's window tiling, need a key the
+        // recorder never stores.
+        guard item.keyEquivalent.lowercased() == key.lowercased(),
+              !item.keyEquivalentModifierMask.contains(.function) else { return false }
         let chord: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
         let pressed = modifiers.intersection(chord)
         let wanted = item.keyEquivalentModifierMask.intersection(chord)

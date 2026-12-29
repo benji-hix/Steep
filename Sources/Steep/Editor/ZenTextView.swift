@@ -27,6 +27,10 @@ final class ZenTextView: NSTextView {
     private var isScrolling = false
     private var scrollCount = 0
 
+    // Between the start and end of a trackpad scroll, coasting included.
+    private var isLiveScrolling = false
+    private var recentersAfterLiveScroll = false
+
     // Document-character offset of the start of the paragraph currently
     // being held centered. nil means "no paragraph anchored — next recenter
     // treats the caret's paragraph as a fresh anchor."
@@ -168,11 +172,12 @@ final class ZenTextView: NSTextView {
                 name: NSView.frameDidChangeNotification,
                 object: scrollView
             )
-            // A mouse wheel without gestures sends only didLiveScroll.
-            for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(userDidScroll(_:)), name: name, object: scrollView
-                )
+            for (name, selector) in [
+                (NSScrollView.willStartLiveScrollNotification, #selector(liveScrollWillStart(_:))),
+                (NSScrollView.didLiveScrollNotification, #selector(liveScrollDidMove(_:))),
+                (NSScrollView.didEndLiveScrollNotification, #selector(liveScrollDidEnd(_:))),
+            ] {
+                NotificationCenter.default.addObserver(self, selector: selector, name: name, object: scrollView)
             }
         }
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
@@ -271,6 +276,8 @@ final class ZenTextView: NSTextView {
     /// wholesale text replacement (file open / new doc) so the next
     /// recenter is unconditional.
     func invalidateScrollAnchor() {
+        // A scroll still under way is heading for a place in the old layout.
+        stopScrolling()
         currentScrollTarget = .nan
         centeredParagraphOffset = nil
     }
@@ -315,6 +322,7 @@ final class ZenTextView: NSTextView {
         )
         currentScrollTarget = target
         guard needed else { return }
+        if isLiveScrolling { recentersAfterLiveScroll = true }
 
         let distance = abs(target - currentY)
         isScrolling = true
@@ -353,8 +361,30 @@ final class ZenTextView: NSTextView {
         enclosingScrollView?.reflectScrolledClipView(clip)
     }
 
-    /// The reader's hand wins over a scroll that is still settling.
-    @objc private func userDidScroll(_ note: Notification) {
+    // The reader's hand wins over a scroll that is still settling. Typing wins
+    // over the page coasting after the hand has gone.
+
+    @objc private func liveScrollWillStart(_ note: Notification) {
+        isLiveScrolling = true
+        recentersAfterLiveScroll = false
+        stopScrolling()
+    }
+
+    /// A mouse wheel without gestures sends only this, with no start or end.
+    @objc private func liveScrollDidMove(_ note: Notification) {
+        if !isLiveScrolling { stopScrolling() }
+    }
+
+    @objc private func liveScrollDidEnd(_ note: Notification) {
+        isLiveScrolling = false
+        guard recentersAfterLiveScroll else { return }
+        recentersAfterLiveScroll = false
+        // Coasting may have carried the page off since the keystroke.
+        stopScrolling()
+        recenter(animated: true)
+    }
+
+    private func stopScrolling() {
         guard isScrolling, let clip = enclosingScrollView?.contentView else { return }
         snap(to: clip.bounds.origin.y)
     }
@@ -733,7 +763,9 @@ final class ZenTextView: NSTextView {
     /// style or colour.
     func restyleContent() {
         if let font = appliedFont {
-            applyFont(size: font.size, lineHeightMultiple: font.lineHeightMultiple)
+            // New content: the caret's old place in the window means nothing,
+            // and the recenter that follows finds the new one.
+            applyFont(size: font.size, lineHeightMultiple: font.lineHeightMultiple, holdsCaret: false)
         }
         if let colors = appliedColors {
             applyColors(text: colors.text, cursor: colors.cursor, selection: colors.selection)
@@ -764,9 +796,9 @@ final class ZenTextView: NSTextView {
         }
     }
 
-    func applyFont(size: CGFloat, lineHeightMultiple: CGFloat) {
+    func applyFont(size: CGFloat, lineHeightMultiple: CGFloat, holdsCaret: Bool = true) {
         appliedFont = (size, lineHeightMultiple)
-        let heldOffset = caretViewportOffset()
+        let heldOffset = holdsCaret ? caretViewportOffset() : nil
         // Restyling moves the text without an edit or a selection change, so
         // nothing else moves the page or repaints the drawn caret.
         defer {
