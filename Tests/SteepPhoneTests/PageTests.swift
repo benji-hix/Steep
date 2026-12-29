@@ -176,6 +176,65 @@ final class PageTests: XCTestCase {
         }
     }
 
+    /// Paragraphs of every length, so TextKit's guesses at their height are wrong.
+    private func writeAnUnevenPage() {
+        let paragraphs = (0..<700).map { String(repeating: "steeping slowly ", count: [2, 60, 8, 30, 4, 16, 45][$0 % 7]) }
+        page.textView.insertText(paragraphs.joined(separator: "\n"))
+        layOut()
+        page.textView.selectedRange = NSRange(location: page.textView.textStorage.length * 2 / 3, length: 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+    }
+
+    /// The tops of the paragraphs on the display that are drawn somewhere else.
+    private func misdrawnParagraphs() throws -> [CGFloat] {
+        let textView = page.textView
+        let layout = try XCTUnwrap(textView.textLayoutManager)
+        var views = textView.subviews
+        var drawn: [CGFloat] = []
+        while let view = views.popLast() {
+            if "\(type(of: view))".contains("LayoutFragmentView") { drawn.append(view.frame.minY) }
+            views += view.subviews
+        }
+        XCTAssertFalse(drawn.isEmpty, "UIKit draws paragraphs in some other view now")
+        let display = textView.convert(scrollView.bounds, from: scrollView)
+        let caret = try XCTUnwrap(layout.location(layout.documentRange.location, offsetBy: textView.selectedRange.location))
+        var misdrawn: [CGFloat] = []
+        for direction: NSTextLayoutFragment.EnumerationOptions in [[], .reverse] {
+            layout.enumerateTextLayoutFragments(from: caret, options: direction) { fragment in
+                let frame = fragment.layoutFragmentFrame
+                guard frame.intersects(display) else { return false }
+                if !drawn.contains(where: { abs($0 - frame.minY) < 1 }) { misdrawn.append(frame.minY) }
+                return true
+            }
+        }
+        return misdrawn
+    }
+
+    func testUnfoldingALongPageDrawsTheLinesWhereTheCaretExpectsThem() throws {
+        writeAnUnevenPage()
+        for size in [CGSize(width: 951, height: 1100), CGSize(width: 669, height: 1100), CGSize(width: 466, height: 678)] {
+            // Animated, as when the phone turns.
+            UIView.animate(withDuration: 0.3) {
+                self.window.frame.size = size
+                self.window.layoutIfNeeded()
+            }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
+            XCTAssertEqual(try misdrawnParagraphs(), [], "\(size)")
+            XCTAssertTrue((0.1...0.9).contains(try caretFraction()), "\(size)")
+        }
+    }
+
+    func testTheFirstKeyAfterUnfoldingDoesNotSendALongPageFlying() throws {
+        writeAnUnevenPage()
+        for width in [951.0, 669, 951] {
+            window.frame.size = CGSize(width: width, height: 1100)
+            window.layoutIfNeeded()
+            page.textView.insertText("W")
+            XCTAssertLessThan(abs(scrollView.target - scrollView.contentOffset.y), scrollView.bounds.height, "\(width)")
+            XCTAssertTrue((0.1...0.9).contains(try caretFraction()), "\(width)")
+        }
+    }
+
     func testChangingTheSizeKeepsTheLineWhereItWas() throws {
         write(paragraphs: 40)
         page.textView.selectedRange = NSRange(location: page.textView.textStorage.length / 2, length: 0)

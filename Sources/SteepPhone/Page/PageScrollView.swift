@@ -16,7 +16,7 @@ final class PageScrollView: UIScrollView {
     /// Where the page is or is going. Tests read this, not the animation.
     private(set) var target: CGFloat = 0
 
-    private var centredParagraph: Int?
+    private var centredParagraph: (start: Int, minY: CGFloat)?
     private var laidOutSize = CGSize.zero
     private let touches = TouchWatcher()
     private var recentresAfterTouch = false
@@ -78,12 +78,21 @@ final class PageScrollView: UIScrollView {
     /// Half a display of paper above and below the text, so that its first and
     /// last lines can reach the middle.
     private func fitText() {
+        // Set here, because a text view passes its width on late: half a second
+        // late while the phone turns, after the page has settled by the old lines.
+        let rewraps = textView.textContainer.size.width != columnWidth
+        if rewraps { textView.textContainer.size.width = columnWidth }
         let blank = (bounds.height / 2).rounded()
         let frame = CGRect(
             x: ((bounds.width - columnWidth) / 2).rounded(), y: blank,
             width: columnWidth, height: textView.textHeight
         )
         if textView.frame != frame { textView.frame = frame }
+        if rewraps {
+            // Or the old lines stay on the display.
+            textView.setNeedsLayout()
+            textView.layoutIfNeeded()
+        }
         let size = CGSize(width: bounds.width, height: frame.height + 2 * blank)
         if contentSize != size { contentSize = size }
     }
@@ -135,18 +144,31 @@ final class PageScrollView: UIScrollView {
         guard let caret = textView.caretPlacement() else { return }
         fitText()
         let blank = textView.frame.minY
+        if let centredParagraph, centredParagraph.start == caret.paragraphStart {
+            followEstimates(by: caret.paragraphMinY - centredParagraph.minY)
+        }
         let wanted = TypewriterScroll.target(for: TypewriterScroll.Input(
             caretMinY: caret.line.minY + blank,
             caretMaxY: caret.line.maxY + blank,
             paragraphMidY: caret.paragraphMidY + blank,
             paragraphOffset: caret.paragraphStart,
-            anchoredParagraphOffset: centredParagraph,
+            anchoredParagraphOffset: centredParagraph?.start,
             viewportY: glide == nil ? contentOffset.y : target,
             viewportHeight: bounds.height
         ))
-        centredParagraph = caret.paragraphStart
+        centredParagraph = (caret.paragraphStart, caret.paragraphMinY)
         guard let wanted else { return }
         scroll(to: wanted, caretY: caret.line.midY + blank, animated: animated, correctionsLeft: 3)
+    }
+
+    /// Writing in a paragraph never moves its top. If it moved, TextKit has
+    /// revised its guess at the height of the text above, by thousands of points
+    /// in a very long page, and the page has to go with it unseen.
+    private func followEstimates(by shift: CGFloat) {
+        guard abs(shift) > 1 else { return }
+        stop()
+        contentOffset.y += shift
+        target = contentOffset.y
     }
 
     /// Changes how the text looks while the line being written stays where the

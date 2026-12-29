@@ -30,6 +30,7 @@ final class PageTextView: UITextView {
     struct CaretPlacement {
         /// The whole line box, spacing included.
         var line: CGRect
+        var paragraphMinY: CGFloat
         var paragraphMidY: CGFloat
         /// Characters before the paragraph, which tells one from another.
         var paragraphStart: Int
@@ -56,7 +57,8 @@ final class PageTextView: UITextView {
         }
         guard let line else { return nil }
         return CaretPlacement(
-            line: line, paragraphMidY: fragment.layoutFragmentFrame.midY,
+            line: line, paragraphMinY: fragment.layoutFragmentFrame.minY,
+            paragraphMidY: fragment.layoutFragmentFrame.midY,
             paragraphStart: content.offset(from: layout.documentRange.location, to: paragraph.location)
         )
     }
@@ -64,7 +66,7 @@ final class PageTextView: UITextView {
     /// There is no paragraph to measure until something is typed.
     private var emptyPagePlacement: CaretPlacement {
         let line = caretRect(for: beginningOfDocument)
-        return CaretPlacement(line: line, paragraphMidY: line.midY, paragraphStart: 0)
+        return CaretPlacement(line: line, paragraphMinY: 0, paragraphMidY: line.midY, paragraphStart: 0)
     }
 
     /// At the end of the text, where the caret is while writing, there is no

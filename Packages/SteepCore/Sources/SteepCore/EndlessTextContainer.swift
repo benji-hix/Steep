@@ -13,7 +13,6 @@ public final class EndlessTextContainer: NSTextContainer {
     /// One on its own TextKit 2 stack, whose text storage the caller can replace.
     public static func onNewStack() -> (container: EndlessTextContainer, content: NSTextContentStorage) {
         let container = EndlessTextContainer(size: .zero)
-        container.widthTracksTextView = true
         let layout = NSTextLayoutManager()
         layout.textContainer = container
         let content = NSTextContentStorage()
