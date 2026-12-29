@@ -10,3 +10,4 @@ xcuserdata/
 
 # Swift package build output
 .build/
+.swiftpm/
