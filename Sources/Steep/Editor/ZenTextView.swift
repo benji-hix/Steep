@@ -325,9 +325,9 @@ final class ZenTextView: NSTextView {
         scroll(to: target, animated: animated, correctionsLeft: 3)
     }
 
-    private func scroll(to target: CGFloat, animated: Bool, correctionsLeft: Int) {
+    private func scroll(to wanted: CGFloat, animated: Bool, correctionsLeft: Int) {
         guard let scrollView = enclosingScrollView else { return }
-        makeRoom(for: target)
+        let target = makeRoom(for: wanted)
         let caret = selectedRange()
         let intended = caretMidY().map { $0 - target }
 
@@ -382,6 +382,8 @@ final class ZenTextView: NSTextView {
         // Whether the viewport has been laid out by now is a race. Unless it
         // has, the caret still measures as the guess and the check passes.
         textLayoutManager?.textViewportLayoutController.layoutViewport()
+        // That can move the caret's line without an edit.
+        updateCursorView()
         guard let caretY = caretMidY(),
               abs(caretY - clip.bounds.origin.y - intended) > clip.bounds.height * 0.1 else { return }
         // To the place in the window already chosen, not a fresh decision.
@@ -390,11 +392,20 @@ final class ZenTextView: NSTextView {
 
     /// The view grows to fit its text on the next layout pass, and until then
     /// the clip view stops at the old bottom edge, which after a restyle or a
-    /// resize can be screens short of the caret.
-    private func makeRoom(for y: CGFloat) {
-        guard let clip = enclosingScrollView?.contentView else { return }
-        let needed = y + clip.bounds.height
+    /// resize can be screens short of the caret. Grow it now, but only as far
+    /// as the text and its inset reach: past that the page would show blank
+    /// space and then drop back. Returns the place the page can really go.
+    private func makeRoom(for y: CGFloat) -> CGFloat {
+        guard let clip = enclosingScrollView?.contentView, let tlm = textLayoutManager,
+              y + clip.bounds.height > frame.height else { return y }
+        let end = tlm.documentRange.endLocation
+        ensureParagraphLayout(containing: end, tlm: tlm)
+        guard let lastLine = caretSegmentFrame(at: end, tlm: tlm) else { return y }
+        let bottom = max(frame.height, lastLine.maxY + textContainerOrigin.y + textContainerInset.height)
+        let reachable = max(0, min(y, bottom - clip.bounds.height))
+        let needed = reachable + clip.bounds.height
         if needed > frame.height { setFrameSize(NSSize(width: frame.width, height: needed)) }
+        return reachable
     }
 
     /// Puts the viewport at `y` at once, replacing any scroll still under way.
