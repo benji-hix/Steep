@@ -7,3 +7,7 @@ xcuserdata/
 
 # Claude Code session state and worktrees
 .claude/
+
+# Swift package build output
+.build/
+.swiftpm/
