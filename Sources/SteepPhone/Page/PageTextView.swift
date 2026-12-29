@@ -1,14 +1,15 @@
 import SteepCore
 import UIKit
 
-/// The page. It puts down exactly what is typed: nothing corrected, suggested
-/// or marked, as on the Mac.
+/// The page. Nothing typed on it is corrected, suggested or marked, as on the
+/// Mac.
 final class PageTextView: UITextView {
     init() {
         // A nil container gives UITextView its own TextKit 2 stack.
         super.init(frame: .zero, textContainer: nil)
         autocorrectionType = .no
         spellCheckingType = .no
+        grammarCheckingType = .no
         autocapitalizationType = .none
         smartQuotesType = .no
         smartDashesType = .no
