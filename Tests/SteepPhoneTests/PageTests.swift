@@ -85,6 +85,7 @@ final class PageTests: XCTestCase {
         let view = page.textView
         XCTAssertEqual(view.autocorrectionType, .no)
         XCTAssertEqual(view.spellCheckingType, .no)
+        XCTAssertEqual(view.grammarCheckingType, .no)
         XCTAssertEqual(view.inlinePredictionType, .no)
         XCTAssertEqual(view.writingToolsBehavior, .none)
         XCTAssertEqual(view.smartQuotesType, .no)
