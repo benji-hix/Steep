@@ -6,11 +6,12 @@ tool whose whole value is feel, so polish and data safety outrank features.
 AppKit `NSDocument` shell around an `NSTextView` on TextKit 2: the document owns the text
 storage, window controllers build the windows, `MainMenu.xib` holds the menu bar, and the
 SwiftUI views (canvas, palette, shortcut overlay, Settings) are hosted inside.
-macOS 26.0+, Swift 6 language mode, no third-party dependencies, one app target plus a hosted
-XCTest bundle, and a local Swift package, `Packages/SteepCore`, for the code the iPhone app will
-share (file format, text styling, themes, settings). `ARCHITECTURE.md` is the design record and `DESIGN.md` the product philosophy;
-read both before structural or UI work, and update `ARCHITECTURE.md` in the same change when
-the code stops matching it.
+macOS 26.0+, Swift 6 language mode, no third-party dependencies, a Mac app target plus a hosted
+XCTest bundle, a small iPhone app (`Sources/SteepPhone`, iOS 27.1+), and a local Swift package,
+`Packages/SteepCore`, for the code the two share (file format, text styling, themes, settings).
+`ARCHITECTURE.md` is the design record and `DESIGN.md` the product philosophy; read both before
+structural or UI work, and update `ARCHITECTURE.md` in the same change when the code stops
+matching it.
 
 ## What matters here
 
@@ -69,6 +70,14 @@ xcodebuild -project Steep.xcodeproj -scheme Steep \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath $DD-ios build)
 
 open -n $DD/Build/Products/Debug/Steep.app
+```
+
+The iPhone app has its own scheme. Use a simulator of your own; many on this Mac belong to other
+projects. Its tests run in the simulator and never touch the Mac app's settings.
+
+```bash
+xcodebuild -project Steep.xcodeproj -scheme SteepPhone \
+  -destination 'platform=iOS Simulator,name=Steep Duo' -derivedDataPath /tmp/steep-phone-dd test
 ```
 
 Installing to `/Applications` is a Release build plus `ditto`; see `docs/build-and-install.md`.
