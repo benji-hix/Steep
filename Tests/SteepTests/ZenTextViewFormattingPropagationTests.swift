@@ -41,16 +41,9 @@ final class ZenTextViewFormattingPropagationTests: XCTestCase, NSTextViewDelegat
         super.tearDown()
     }
 
-    private func pressCommand(_ character: String, keyCode: UInt16) {
-        textView.keyDown(with: NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
-            windowNumber: 0, context: nil, characters: character,
-            charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!)
-    }
-
     private func selectAllAndBold() {
         textView.setSelectedRange(NSRange(location: 0, length: textView.string.utf16.count))
-        pressCommand("b", keyCode: 11)
+        textView.toggleBold(nil)
     }
 
     /// The regression: the storage went bold but the delegate never fired, so
@@ -73,11 +66,49 @@ final class ZenTextViewFormattingPropagationTests: XCTestCase, NSTextViewDelegat
         let afterTyping = changeCount
 
         textView.setSelectedRange(NSRange(location: 0, length: 5))
-        pressCommand("i", keyCode: 34)
+        textView.toggleItalic(nil)
 
         XCTAssertEqual(textView.styledRuns,
                        [StyledRun(text: "hello", bold: false, italic: true)])
         XCTAssertGreaterThan(changeCount, afterTyping)
+    }
+
+    /// ⌘B once took its face from the first character and gave it to the whole
+    /// selection, so a word in italics inside a sentence lost them.
+    func testBoldKeepsItalicsInsideTheSelection() {
+        typeMixedLine()
+        textView.setSelectedRange(NSRange(location: 0, length: 9))
+        textView.toggleBold(nil)
+        XCTAssertEqual(textView.styledRuns, [
+            StyledRun(text: "a ", bold: true, italic: false),
+            StyledRun(text: "lean", bold: true, italic: true),
+            StyledRun(text: " ab", bold: true, italic: false),
+        ])
+
+        textView.toggleBold(nil)
+        XCTAssertEqual(textView.styledRuns, [
+            StyledRun(text: "a ", bold: false, italic: false),
+            StyledRun(text: "lean", bold: false, italic: true),
+            StyledRun(text: " ab", bold: false, italic: false),
+        ], "taking the bold off should leave the italics too")
+    }
+
+    /// The first character decides whether the toggle turns italics on or off.
+    func testItalicOnAMixedSelectionFollowsItsFirstCharacter() {
+        typeMixedLine()
+        textView.setSelectedRange(NSRange(location: 2, length: 7))
+        textView.toggleItalic(nil)
+        XCTAssertEqual(textView.styledRuns, [StyledRun(text: "a lean ab", bold: false, italic: false)])
+    }
+
+    /// "a *lean* ab"
+    private func typeMixedLine() {
+        textView.insertText("a ", replacementRange: NSRange(location: 0, length: 0))
+        textView.toggleItalic(nil)
+        textView.insertText("lean", replacementRange: NSRange(location: 2, length: 0))
+        textView.toggleItalic(nil)
+        textView.insertText(" ab", replacementRange: NSRange(location: 6, length: 0))
+        XCTAssertEqual(textView.styledRuns.map(\.italic), [false, true, false], "precondition")
     }
 
     /// Plain-text documents consume the chord silently (ARCHITECTURE.md §2), so

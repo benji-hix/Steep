@@ -12,10 +12,12 @@ import UniformTypeIdentifiers
 @MainActor
 final class PlainTextConversionGateTests: XCTestCase {
     var defaults: UserDefaults!
+    var preferences: PreferencesStore!
 
     override func setUp() {
         super.setUp()
         defaults = UserDefaults(suiteName: "test-conversion-gate")!
+        preferences = PreferencesStore(defaults: defaults)
     }
 
     override func tearDown() {
@@ -33,16 +35,16 @@ final class PlainTextConversionGateTests: XCTestCase {
     // MARK: - The decision
 
     func testApprovalNeededWhenFormattingWouldFlatten() {
-        XCTAssertTrue(PlainTextConversionGate.needsApproval(runs: formatted, defaults: defaults))
+        XCTAssertTrue(PlainTextConversionGate.needsApproval(runs: formatted, preferences: preferences))
     }
 
     func testNoApprovalNeededWithoutFormatting() {
-        XCTAssertFalse(PlainTextConversionGate.needsApproval(runs: plain, defaults: defaults))
+        XCTAssertFalse(PlainTextConversionGate.needsApproval(runs: plain, preferences: preferences))
     }
 
     func testSuppressionSilencesTheWarning() {
-        defaults.set(true, forKey: PlainTextConversionGate.suppressKey)
-        XCTAssertFalse(PlainTextConversionGate.needsApproval(runs: formatted, defaults: defaults))
+        preferences.warnBeforeFlatteningFormatting = false
+        XCTAssertFalse(PlainTextConversionGate.needsApproval(runs: formatted, preferences: preferences))
     }
 
     /// Every save operation AppKit has, so a new one cannot slip in as asking.
@@ -57,7 +59,7 @@ final class PlainTextConversionGateTests: XCTestCase {
         ]
         for (operation, asks) in expected {
             XCTAssertEqual(
-                PlainTextConversionGate.shouldAsk(before: operation, to: .plainText, runs: formatted, defaults: defaults),
+                PlainTextConversionGate.shouldAsk(before: operation, to: .plainText, runs: formatted, preferences: preferences),
                 asks, "operation \(operation.rawValue)")
         }
     }
@@ -65,16 +67,24 @@ final class PlainTextConversionGateTests: XCTestCase {
     func testMarkdownNeverAsks() {
         for operation in [NSDocument.SaveOperationType.saveOperation, .saveAsOperation] {
             XCTAssertFalse(PlainTextConversionGate.shouldAsk(before: operation, to: markdown,
-                                                             runs: formatted, defaults: defaults))
+                                                             runs: formatted, preferences: preferences))
         }
+    }
+
+    /// Gathering the runs walks the whole document; a markdown autosave must
+    /// not pay for it.
+    func testRunsAreNotGatheredWhenTheAnswerIsAlreadyNo() {
+        func runs() -> [StyledRun] { XCTFail("gathered the runs"); return [] }
+        XCTAssertFalse(PlainTextConversionGate.shouldAsk(before: .autosaveInPlaceOperation, to: markdown,
+                                                         runs: runs(), preferences: preferences))
     }
 
     func testUnformattedOrSuppressedNeverAsks() {
         XCTAssertFalse(PlainTextConversionGate.shouldAsk(before: .saveAsOperation, to: .plainText,
-                                                         runs: plain, defaults: defaults))
-        defaults.set(true, forKey: PlainTextConversionGate.suppressKey)
+                                                         runs: plain, preferences: preferences))
+        preferences.warnBeforeFlatteningFormatting = false
         XCTAssertFalse(PlainTextConversionGate.shouldAsk(before: .saveAsOperation, to: .plainText,
-                                                         runs: formatted, defaults: defaults))
+                                                         runs: formatted, preferences: preferences))
     }
 
     // MARK: - The save, through NSDocument
@@ -106,7 +116,7 @@ final class PlainTextConversionGateTests: XCTestCase {
         let doc = try SteepDocument(contentsOf: url, ofType: markdown.identifier)
         addTeardownBlock { @MainActor in doc.close() }
         let prompts = Prompts(answer: answer)
-        doc.conversionDefaults = defaults
+        doc.preferences = preferences
         doc.askBeforeFlattening = { _, _, choose in prompts.count += 1; choose(prompts.answer) }
         return (doc, url, prompts)
     }
@@ -177,7 +187,7 @@ final class PlainTextConversionGateTests: XCTestCase {
     }
 
     func testSuppressedSaveWritesWithoutAsking() throws {
-        defaults.set(true, forKey: PlainTextConversionGate.suppressKey)
+        preferences.warnBeforeFlatteningFormatting = false
         let (doc, _, prompts) = try openMarkdown(answer: false)
         let target = tempURL("txt")
         XCTAssertNil(save(doc, to: target, as: .plainText, .saveAsOperation).first ?? nil)
@@ -206,7 +216,9 @@ final class PlainTextConversionGateTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         spinRunLoop()
         let editor = try XCTUnwrap(doc.editor)
+        editor.isTypingTarget = { _ in true }
         window.makeFirstResponder(editor)
+        editor.updateCaretFocus()
         editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
         spinRunLoop()
         let before = try XCTUnwrap(editor.displayedCursorFrame, "caret not drawn before the save")

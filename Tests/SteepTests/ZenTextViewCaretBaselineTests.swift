@@ -30,6 +30,8 @@ final class ZenTextViewCaretBaselineTests: XCTestCase {
     override func setUp() {
         super.setUp()
         textView = ZenTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        // A test window is never key, and the caret shows only in the key one.
+        textView.isTypingTarget = { _ in true }
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         scroll.documentView = textView
         window = NSWindow(
@@ -72,6 +74,24 @@ final class ZenTextViewCaretBaselineTests: XCTestCase {
                        "caret top — \(message)", file: file, line: line)
         XCTAssertEqual(immediate.height, settled.height, accuracy: 0.5,
                        "caret height — \(message)", file: file, line: line)
+    }
+
+    // MARK: - The caret shows only where typing would land
+
+    func testCaretHidesWithoutTheKeyboardAndReturnsWithIt() {
+        textView.insertText("words", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertNotNil(textView.displayedCursorFrame, "precondition: drawn while typing lands here")
+
+        textView.isTypingTarget = { _ in false }
+        textView.updateCaretFocus()
+        XCTAssertNil(textView.displayedCursorFrame)
+        textView.resetCursorBlink()
+        spinRunLoop()
+        XCTAssertNil(textView.displayedCursorFrame, "a repaint must not bring it back")
+
+        textView.isTypingTarget = { _ in true }
+        textView.updateCaretFocus()
+        XCTAssertNotNil(textView.displayedCursorFrame)
     }
 
     // MARK: - A font-size change moves the drawn caret

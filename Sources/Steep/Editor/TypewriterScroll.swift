@@ -54,4 +54,12 @@ enum TypewriterScroll {
         }
         return max(0, target.rounded())
     }
+
+    /// Whether the page has to move to reach `target`: measured from where it
+    /// is going while a scroll is under way, otherwise from where it is. A
+    /// remembered target is not enough, because the reader may have scrolled
+    /// away since.
+    static func needsScroll(to target: CGFloat, viewportY: CGFloat, inFlightTarget: CGFloat?) -> Bool {
+        abs(target - (inFlightTarget ?? viewportY)) >= 0.5
+    }
 }

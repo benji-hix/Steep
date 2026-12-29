@@ -96,12 +96,21 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     /// The steps stay together: the scroll anchor and the undo stack both refer
     /// to the old content, and the new content arrives as bare faces.
     func replaceContent(with runs: [StyledRun]) {
+        let caret = editor?.selectedRange().location
         editor?.invalidateScrollAnchor()
         undoManager?.removeAllActions()
         textStorage.setAttributedString(
             PasteNormalizer.attributedString(runs: runs, baseAttributes: [:])
         )
         editor?.restyleContent()
+        // A reload, such as after another device changed the file, keeps the
+        // writer's place as nearly as the new text allows.
+        if let caret {
+            let text = textStorage.string as NSString
+            // Never inside an emoji or an accented letter.
+            let place = caret < text.length ? text.rangeOfComposedCharacterSequence(at: caret).location : text.length
+            editor?.setSelectedRange(NSRange(location: place, length: 0))
+        }
     }
 
     // MARK: - Writing
@@ -116,11 +125,11 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
                        completionHandler: @escaping (Error?) -> Void) {
         let type = UTType(typeName) ?? .plainText
         guard PlainTextConversionGate.shouldAsk(before: saveOperation, to: type, runs: runs,
-                                                defaults: conversionDefaults) else {
+                                                preferences: preferences) else {
             performSave(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
             return
         }
-        askBeforeFlattening(windowForSheet, conversionDefaults) { approved in
+        askBeforeFlattening(windowForSheet, preferences) { approved in
             if approved {
                 self.performSave(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
             } else {
@@ -155,12 +164,13 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
         }
     }
 
-    /// Where the flatten warning reads and records its suppression; tests
-    /// use their own suite.
-    var conversionDefaults: UserDefaults = .standard
+    /// Where the flatten warning reads and records its suppression: the app's
+    /// store, so Settings always shows the live answer. Tests set their own.
+    lazy var preferences: PreferencesStore =
+        (NSApp.delegate as? AppDelegate)?.preferencesStore ?? PreferencesStore()
 
     /// Shows the flatten warning; tests replace it.
-    var askBeforeFlattening: @MainActor (NSWindow?, UserDefaults, @escaping @MainActor (Bool) -> Void) -> Void
+    var askBeforeFlattening: @MainActor (NSWindow?, PreferencesStore, @escaping @MainActor (Bool) -> Void) -> Void
         = PlainTextConversionGate.presentWarning
 
     /// After a user save to plain text the file holds no formatting, so the

@@ -67,6 +67,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         themeStore.toggle()
     }
 
+    @objc func increaseFontSize(_ sender: Any?) {
+        preferencesStore.fontSize += 1
+    }
+
+    @objc func decreaseFontSize(_ sender: Any?) {
+        preferencesStore.fontSize -= 1
+    }
+
     @objc func maximizeWindow(_ sender: Any?) {
         NSApp.mainWindow?.zoom(sender)
     }

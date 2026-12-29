@@ -171,4 +171,19 @@ final class TypewriterRecenterTests: XCTestCase {
         XCTAssertEqual(pct, 50, accuracy: 10,
                        "first line sat at \(pct)% of the viewport instead of centred")
     }
+
+    /// ⌘+ grows everything above the caret. The line being written should stay
+    /// where it was in the window instead of sliding off it.
+    func testFontSizeChangeKeepsTheCaretInPlace() throws {
+        for i in 1...40 { typeLine("line \(i)\n", cadence: 0.02) }
+        pump(1)
+        let before = try caretPercentOfTargetViewport()
+
+        textView.applyFont(size: 28, lineHeightMultiple: 1.8)
+        textView.textLayoutManager.map { $0.ensureLayout(for: $0.documentRange) }
+        textView.sizeToFit()
+        pump(0.3)
+
+        XCTAssertEqual(try caretPercentOfTargetViewport(), before, accuracy: 3)
+    }
 }

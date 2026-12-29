@@ -66,14 +66,15 @@ struct CanvasView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
 
-                HStack {
-                    Spacer(minLength: 0)
-                    ShortcutOverlayView(themeStore: themeStore)
-                        .padding(.trailing, geo.size.width / 18)
+                if ui.showShortcutOverlay {
+                    HStack {
+                        Spacer(minLength: 0)
+                        ShortcutOverlayView(themeStore: themeStore)
+                            .padding(.trailing, geo.size.width / 18)
+                    }
+                    .frame(maxHeight: .infinity, alignment: .center)
+                    .transition(.opacity)
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
-                .opacity(ui.showShortcutOverlay ? 1 : 0)
-                .allowsHitTesting(ui.showShortcutOverlay)
             }
         }
         .animation(.easeInOut(duration: 0.15), value: ui.showCommandPalette)
@@ -89,7 +90,7 @@ struct CanvasView: View {
             guard isOn, prefs.shortcutsAutoDismissEnabled else { return }
             let seconds = prefs.shortcutsAutoDismissDelay
             autoDismissTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                try? await Task.sleep(for: .seconds(seconds))
                 guard !Task.isCancelled else { return }
                 ui.showShortcutOverlay = false
             }

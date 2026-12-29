@@ -14,10 +14,6 @@ enum ColumnWidth: String, CaseIterable, Codable {
 
 enum NewDocumentType: String, CaseIterable, Codable {
     case markdown, plainText
-
-    /// Shared with SteepDocumentController, which types new untitled
-    /// documents from it outside any store instance.
-    static let defaultsKey = "steep.prefs.newDocumentType"
 }
 
 @Observable
@@ -31,22 +27,10 @@ final class PreferencesStore {
         didSet { defaults.set(newDocumentType.rawValue, forKey: Keys.newDocumentType) }
     }
 
-    /// Stored inverted: the gate reads a *suppress* flag, because that is what
-    /// NSAlert's suppression button writes. Settings shows the positive sense.
+    /// Stored inverted, as the *suppress* flag NSAlert's suppression button
+    /// once wrote directly. Settings shows the positive sense.
     var warnBeforeFlatteningFormatting: Bool {
-        didSet { defaults.set(!warnBeforeFlatteningFormatting, forKey: PlainTextConversionGate.suppressKey) }
-    }
-
-    /// The alert's suppression checkbox writes the same key straight to
-    /// UserDefaults, with no route back into this store — so after a user ticks
-    /// it, this cached value is stale for the rest of the session and Settings
-    /// would show the warning as enabled while it is actually off. Settings
-    /// calls this when it appears.
-    func reloadFlattenWarning() {
-        let live = !defaults.bool(forKey: PlainTextConversionGate.suppressKey)
-        if live != warnBeforeFlatteningFormatting {
-            warnBeforeFlatteningFormatting = live
-        }
+        didSet { defaults.set(!warnBeforeFlatteningFormatting, forKey: Keys.suppressFlattenWarning) }
     }
 
     var fontSize: Int {
@@ -75,7 +59,7 @@ final class PreferencesStore {
     var shortcutsAutoDismissDelay: Int {
         get { _shortcutsAutoDismissDelay }
         set {
-            let clamped = max(1, newValue)
+            let clamped = Self.clampedDismissDelay(newValue)
             _shortcutsAutoDismissDelay = clamped
             defaults.set(clamped, forKey: Keys.shortcutsAutoDismissDelay)
         }
@@ -104,11 +88,16 @@ final class PreferencesStore {
         } else {
             self.newDocumentType = .markdown
         }
-        self.warnBeforeFlatteningFormatting = !defaults.bool(forKey: PlainTextConversionGate.suppressKey)
+        self.warnBeforeFlatteningFormatting = !defaults.bool(forKey: Keys.suppressFlattenWarning)
         self.shortcutsAutoDismissEnabled = defaults.bool(forKey: Keys.shortcutsAutoDismissEnabled)
         let rawShortcutDelay = defaults.object(forKey: Keys.shortcutsAutoDismissDelay) != nil
             ? defaults.integer(forKey: Keys.shortcutsAutoDismissDelay) : 4
-        self._shortcutsAutoDismissDelay = max(1, rawShortcutDelay)
+        self._shortcutsAutoDismissDelay = Self.clampedDismissDelay(rawShortcutDelay)
+    }
+
+    /// Seconds. The ceiling keeps a mistyped number from overflowing the timer.
+    private static func clampedDismissDelay(_ seconds: Int) -> Int {
+        min(600, max(1, seconds))
     }
 
     private enum Keys {
@@ -116,7 +105,8 @@ final class PreferencesStore {
         static let lineHeight      = "steep.prefs.lineHeight"
         static let columnWidth     = "steep.prefs.columnWidth"
         static let scrollSpeed     = "steep.prefs.scrollSpeed"
-        static let newDocumentType = NewDocumentType.defaultsKey
+        static let newDocumentType = "steep.prefs.newDocumentType"
+        static let suppressFlattenWarning = "steep.prefs.suppressPlainTextConversionWarning"
         static let shortcutsAutoDismissEnabled = "steep.prefs.shortcutsAutoDismissEnabled"
         static let shortcutsAutoDismissDelay   = "steep.prefs.shortcutsAutoDismissDelay"
     }

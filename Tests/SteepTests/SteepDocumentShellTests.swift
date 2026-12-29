@@ -75,13 +75,6 @@ final class SteepDocumentShellTests: XCTestCase {
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!)
     }
 
-    private func pressCommandB(_ tv: ZenTextView) {
-        tv.keyDown(with: NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
-            windowNumber: 0, context: nil, characters: "b",
-            charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11)!)
-    }
-
     // MARK: - Reading and writing
 
     func testOpenLoadsStorageForMarkdownAndPlainText() throws {
@@ -185,7 +178,7 @@ final class SteepDocumentShellTests: XCTestCase {
         XCTAssertFalse(doc.isDocumentEdited)
 
         tv.setSelectedRange(NSRange(location: 0, length: 5))
-        asOneEvent(doc) { pressCommandB(tv) }
+        asOneEvent(doc) { tv.toggleBold(nil) }
 
         XCTAssertEqual(doc.runs, [StyledRun(text: "hello", bold: true, italic: false)])
         XCTAssertTrue(doc.isDocumentEdited)
@@ -197,7 +190,7 @@ final class SteepDocumentShellTests: XCTestCase {
         let (doc, tv) = try openInWindow("")
         asOneEvent(doc) { tv.insertText("hello", replacementRange: NSRange(location: 0, length: 0)) }
         tv.setSelectedRange(NSRange(location: 0, length: 5))
-        asOneEvent(doc) { pressCommandB(tv) }
+        asOneEvent(doc) { tv.toggleBold(nil) }
         XCTAssertEqual(doc.runs, [StyledRun(text: "hello", bold: true, italic: false)])
 
         doc.undoManager?.undo()
@@ -206,6 +199,71 @@ final class SteepDocumentShellTests: XCTestCase {
 
         doc.undoManager?.undo()
         XCTAssertEqual(doc.textStorage.string, "", "the second ⌘Z removes the typing")
+    }
+
+    // MARK: - Undo and the current look
+
+    /// Undo brings text back as it looked when it was deleted. After a theme
+    /// change that is the old ink, all but invisible on the new page.
+    func testUndoneTextWearsTheCurrentThemeAndSize() throws {
+        let (doc, tv) = try openInWindow("keep *lost* words")
+        tv.applyColors(text: Theme.jasmine.textColor, cursor: .black, selection: .gray)
+        tv.setSelectedRange(NSRange(location: 5, length: 5))
+        asOneEvent(doc) { tv.delete(nil) }
+        XCTAssertEqual(doc.textStorage.string, "keep words")
+
+        tv.applyColors(text: Theme.oolong.textColor, cursor: .white, selection: .gray)
+        tv.applyFont(size: 24, lineHeightMultiple: 1.4)
+        doc.undoManager?.undo()
+        spinRunLoop()
+
+        XCTAssertEqual(doc.runs, [StyledRun(text: "keep ", bold: false, italic: false),
+                                  StyledRun(text: "lost", bold: false, italic: true),
+                                  StyledRun(text: " words", bold: false, italic: false)])
+        assertUniformLook(tv, size: 24, colour: Theme.oolong.textColor)
+
+        // Redo removes it again; what undo brings back next must match too.
+        doc.undoManager?.redo()
+        tv.applyColors(text: Theme.matcha.textColor, cursor: .white, selection: .gray)
+        doc.undoManager?.undo()
+        spinRunLoop()
+        assertUniformLook(tv, size: 24, colour: Theme.matcha.textColor)
+    }
+
+    private func assertUniformLook(_ tv: ZenTextView, size: CGFloat, colour: NSColor,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        let storage = tv.textStorage!
+        var styles = Set<NSParagraphStyle>()
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
+            XCTAssertEqual((attrs[.font] as? NSFont)?.pointSize, size, "\(range)", file: file, line: line)
+            XCTAssertEqual(attrs[.foregroundColor] as? NSColor, colour, "\(range)", file: file, line: line)
+            if let style = attrs[.paragraphStyle] as? NSParagraphStyle { styles.insert(style) }
+        }
+        XCTAssertEqual(styles.count, 1, file: file, line: line)
+        XCTAssertEqual(tv.typingAttributes[.foregroundColor] as? NSColor, colour, "typing", file: file, line: line)
+        XCTAssertEqual((tv.typingAttributes[.font] as? NSFont)?.pointSize, size, "typing", file: file, line: line)
+    }
+
+    // MARK: - Reloading keeps the writer's place
+
+    /// Another device can change an open file; NSDocument then reverts to it.
+    func testRevertKeepsTheCaret() throws {
+        let (doc, tv) = try openInWindow("one two three")
+        let url = try XCTUnwrap(doc.fileURL)
+        tv.setSelectedRange(NSRange(location: 7, length: 0))
+        try Data("one two three, and four".utf8).write(to: url)
+        try doc.revert(toContentsOf: url, ofType: markdown.identifier)
+        XCTAssertEqual(tv.string, "one two three, and four")
+        XCTAssertEqual(tv.selectedRange(), NSRange(location: 7, length: 0))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "one two three, and four", "the file is untouched")
+
+        try Data("one".utf8).write(to: url)
+        try doc.revert(toContentsOf: url, ofType: markdown.identifier)
+        XCTAssertEqual(tv.selectedRange(), NSRange(location: 3, length: 0), "a shorter file puts it at the end")
+
+        try Data("\u{1F375}\u{1F375}".utf8).write(to: url)
+        try doc.revert(toContentsOf: url, ofType: markdown.identifier)
+        XCTAssertEqual(tv.selectedRange(), NSRange(location: 2, length: 0), "never inside a character")
     }
 
     // MARK: - Delete keybindings (the change contract)

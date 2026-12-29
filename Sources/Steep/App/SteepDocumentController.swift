@@ -6,15 +6,14 @@ import UniformTypeIdentifiers
 /// this, AppKit takes the first Editor type in Info.plist, which is Plain Text.
 final class SteepDocumentController: NSDocumentController {
     override var defaultType: String? {
-        Self.defaultTypeIdentifier(defaults: .standard)
+        let app = NSApp.delegate as? AppDelegate
+        return Self.typeIdentifier(for: app?.preferencesStore.newDocumentType ?? .markdown)
     }
 
-    /// Pure, because NSDocumentController is effectively a singleton: a second
-    /// instance hands back the shared one, so tests cannot inject defaults
-    /// through an initialiser.
-    static func defaultTypeIdentifier(defaults: UserDefaults) -> String {
-        let prefersPlainText = defaults.string(forKey: NewDocumentType.defaultsKey)
-            == NewDocumentType.plainText.rawValue
-        return prefersPlainText ? UTType.plainText.identifier : SteepDocument.markdownType.identifier
+    static func typeIdentifier(for type: NewDocumentType) -> String {
+        switch type {
+        case .markdown:  SteepDocument.markdownType.identifier
+        case .plainText: UTType.plainText.identifier
+        }
     }
 }

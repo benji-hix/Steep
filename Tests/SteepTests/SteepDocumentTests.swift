@@ -107,18 +107,8 @@ final class SteepDocumentTests: XCTestCase {
     // MARK: - Types
 
     func testNewUntitledTypeFollowsNewFilesPreference() {
-        let suite = "test-document-controller"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let type = { SteepDocumentController.defaultTypeIdentifier(defaults: defaults) }
-
-        XCTAssertEqual(type(), markdown.identifier, "markdown is the default")
-
-        defaults.set(NewDocumentType.plainText.rawValue, forKey: NewDocumentType.defaultsKey)
-        XCTAssertEqual(type(), UTType.plainText.identifier)
-
-        defaults.set(NewDocumentType.markdown.rawValue, forKey: NewDocumentType.defaultsKey)
-        XCTAssertEqual(type(), markdown.identifier)
+        XCTAssertEqual(SteepDocumentController.typeIdentifier(for: .markdown), markdown.identifier)
+        XCTAssertEqual(SteepDocumentController.typeIdentifier(for: .plainText), UTType.plainText.identifier)
     }
 
     func testSavePanelOffersExactlyMarkdownAndPlainText() {
