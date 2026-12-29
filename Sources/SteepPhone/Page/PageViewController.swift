@@ -7,6 +7,7 @@ import UIKit
 final class PageViewController: UIViewController {
     let page: Page
     let textView: PageTextView
+    private(set) lazy var scrollView = PageScrollView(textView: textView)
 
     /// Another page is about to take this one's place, so nothing more is
     /// asked or typed here.
@@ -18,6 +19,8 @@ final class PageViewController: UIViewController {
     private let themeStore: ThemeStore
     private let preferences: PreferencesStore
     private let drive: DriveConnection
+
+    private lazy var aboveFold = scrollView.bottomAnchor.constraint(lessThanOrEqualTo: view.topAnchor)
 
     /// Paper left between the words and the edge of a narrow display.
     private static let sideMargin: CGFloat = 32
@@ -43,9 +46,11 @@ final class PageViewController: UIViewController {
         addPaper()
         addTextView()
         page.textView = textView
-        page.onReload = { [weak self] in self?.setNeedsUpdateProperties() }
+        page.onReload = { [weak self] in
+            self?.style()
+            self?.scrollView.settleOnNewText()
+        }
         page.onProtectedEdit = { [weak self] in self?.askToEditProtected() }
-        textView.delegate = self
         textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
         watchForFailedSaves()
     }
@@ -61,6 +66,19 @@ final class PageViewController: UIViewController {
         textView.becomeFirstResponder()
     }
 
+    override var keyCommands: [UIKeyCommand]? {
+        [
+            // ⌘+ without Shift, as on the Mac.
+            UIKeyCommand(input: "=", modifierFlags: .command, action: #selector(makeTextBigger)),
+            UIKeyCommand(input: "+", modifierFlags: .command, action: #selector(makeTextBigger)),
+            UIKeyCommand(input: "-", modifierFlags: .command, action: #selector(makeTextSmaller)),
+            UIKeyCommand(title: "Settings", action: #selector(showSettings), input: ",", modifierFlags: .command),
+        ]
+    }
+
+    @objc func makeTextBigger() { preferences.fontSize += 1 }
+    @objc func makeTextSmaller() { preferences.fontSize -= 1 }
+
     /// UIKit tracks the stores read here and calls this again when they change.
     override func updateProperties() {
         super.updateProperties()
@@ -74,8 +92,11 @@ final class PageViewController: UIViewController {
             color: themeStore.displayedTextColor
         )
         textView.tintColor = themeStore.displayedCursorColor
-        style.restyleStale(in: textView.textStorage)
-        textView.typingAttributes = style.restyled(textView.typingAttributes)
+        scrollView.speed = preferences.scrollSpeed
+        scrollView.holdingPlace {
+            style.restyleStale(in: textView.textStorage)
+            textView.typingAttributes = style.restyled(textView.typingAttributes)
+        }
     }
 
     private func addPaper() {
@@ -91,29 +112,40 @@ final class PageViewController: UIViewController {
     }
 
     private func addTextView() {
-        textView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(textView)
+        textView.delegate = self
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scrollView)
         // With a Bluetooth keyboard the page reaches the bottom of the display;
         // without one it ends at the on-screen keyboard.
         view.keyboardLayoutGuide.usesBottomSafeArea = false
         let safe = view.safeAreaLayoutGuide
-        let fill = textView.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -2 * Self.sideMargin)
-        fill.priority = .defaultHigh
+        let bottom = scrollView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        bottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            textView.topAnchor.constraint(equalTo: view.topAnchor),
-            textView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-            textView.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            textView.widthAnchor.constraint(lessThanOrEqualToConstant: preferences.columnWidth.maxPoints),
-            textView.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -2 * Self.sideMargin),
-            fill,
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            scrollView.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+            bottom, aboveFold,
         ])
     }
 
-    // MARK: - Settings
-
-    override var keyCommands: [UIKeyCommand]? {
-        [UIKeyCommand(title: "Settings", action: #selector(showSettings), input: ",", modifierFlags: .command)]
+    /// UIKit calls this again when the fold it reads changes.
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        scrollView.columnWidth = min(
+            preferences.columnWidth.maxPoints, view.safeAreaLayoutGuide.layoutFrame.width - 2 * Self.sideMargin
+        )
+        aboveFold.constant = foldTop ?? view.bounds.height
     }
+
+    /// Half folded like a laptop, the page is the upright half. Folded like a
+    /// book, the column stays where it is, as Apple advises for scrolling text.
+    private var foldTop: CGFloat? {
+        view.reservedRegions(kind: .division).first { $0.isActive && $0.frame.width > $0.frame.height }?.frame.minY
+    }
+
+    // MARK: - Settings
 
     @objc private func showSettings() {
         guard presentedViewController == nil else { return }
@@ -206,6 +238,18 @@ extension PageViewController: UITextViewDelegate {
         } catch {
             say("Steep can’t make a copy.", "Your iPhone may be out of space. The original is unchanged.")
         }
+    }
+
+    // MARK: - Following the caret
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        scrollView.caretMoved()
+    }
+
+    /// Undo brings text back in the size and colour it had when it was deleted.
+    func textViewDidChange(_ textView: UITextView) {
+        guard let undo = textView.undoManager, undo.isUndoing || undo.isRedoing else { return }
+        setNeedsUpdateProperties()
     }
 }
 

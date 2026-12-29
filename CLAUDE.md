@@ -63,7 +63,7 @@ xcodebuild -project Steep.xcodeproj -scheme Steep \
   -destination 'platform=macOS' -derivedDataPath $DD test
 # one class: append  -only-testing:SteepTests/SteepDocumentTests
 
-# the shared code: 108 tests, about a second, without launching Steep
+# the shared code: 115 tests, about a second, without launching Steep
 (cd Packages/SteepCore && swift test)
 # and that it still compiles for the iPhone
 (cd Packages/SteepCore && xcodebuild -scheme SteepCore \
