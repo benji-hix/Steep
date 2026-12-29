@@ -85,11 +85,11 @@ final class PageTextView: UITextView {
             ?? layout.location(location, offsetBy: -1).flatMap { layout.textLayoutFragment(for: $0) }
     }
 
-    /// Never less than a line, so an empty page still has a caret. An estimate
-    /// for the parts of a long page that have not been on screen.
+    /// Never less than a line, so an empty page still has a caret. Lays out the
+    /// whole page: from its end alone, TextKit guesses the height of the rest.
     var textHeight: CGFloat {
         guard let layout = textLayoutManager else { return 0 }
-        layout.ensureLayout(for: NSTextRange(location: layout.documentRange.endLocation))
+        layout.ensureLayout(for: layout.documentRange)
         return max(
             layout.usageBoundsForTextContainer.maxY, caretRect(for: beginningOfDocument).maxY
         ).rounded(.up)

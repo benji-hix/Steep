@@ -155,6 +155,22 @@ final class PageTests: XCTestCase {
         }
     }
 
+    func testDoublingAVeryLongPageEndsWithTheCaretInView() throws {
+        page.textView.insertText(
+            String(repeating: "steeping slowly ", count: 17) + "\n" + String(repeating: "steeping slowly ", count: 18) + "\n\n"
+        )
+        while page.textView.textStorage.length < 500_000 {
+            let text = page.textView.text!
+            page.textView.selectAll(nil)
+            page.textView.insertText(text)
+            page.textView.insertText(text)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        XCTAssertEqual(scrollView.contentOffset.y, scrollView.target, accuracy: 1)
+        XCTAssertTrue((0.15...0.85).contains(try caretFraction()))
+    }
+
     func testSelectingDoesNotMoveThePage() {
         write(paragraphs: 40)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
