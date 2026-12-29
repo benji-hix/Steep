@@ -25,7 +25,20 @@ public enum MarkdownText {
                 addHoistingSpaces(String(text), bold: run.bold, italic: run.italic, to: &lines[lines.count - 1])
             }
         }
-        return lines.map(encodeLine).joined(separator: "\n")
+        let typed = lines.map { encodeLine($0, addresses: [.escaped, .asTyped, .broken]) }.joined(separator: "\n")
+        let safe = lines.map { encodeLine($0, addresses: [.escaped, .broken]) }.joined(separator: "\n")
+        // A marker left bare in an address can pair with one on another line,
+        // which only reading the whole text shows.
+        return typed == safe || decode(typed) == joined(lines) ? typed : safe
+    }
+
+    private static func joined(_ lines: [[StyledRun]]) -> [StyledRun] {
+        var all: [StyledRun] = []
+        for (index, line) in lines.enumerated() {
+            if index > 0 { all.append("\n", bold: false, italic: false) }
+            for run in line { all.append(run.text, bold: run.bold, italic: run.italic) }
+        }
+        return all
     }
 
     /// Emphasis cannot wrap whitespace ("** bold **" does not parse), so
@@ -49,11 +62,11 @@ public enum MarkdownText {
     ///
     /// Nor do web addresses: the parser takes one whole, backslashes included,
     /// so `https://a.b/c\_d` would show its backslash.
-    private static func encodeLine(_ runs: [StyledRun]) -> String {
+    private static func encodeLine(_ runs: [StyledRun], addresses: [Addresses]) -> String {
         let plain = spell(runs, alternating: false, namingNeighbours: false, addresses: .escaped)
         let touching = hasTouchingEmphasis(runs), address = runs.contains { mayHoldAddress($0.text) }
         guard touching || address, decode(plain) != runs else { return plain }
-        for addresses in address ? [Addresses.escaped, .asTyped, .broken] : [.escaped] {
+        for addresses in address ? addresses : [.escaped] {
             for (alternating, namingNeighbours) in [(false, false), (true, false), (true, true)] {
                 let spelling = spell(runs, alternating: alternating, namingNeighbours: namingNeighbours,
                                      addresses: addresses)

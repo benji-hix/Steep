@@ -225,8 +225,9 @@ final class DocumentCodecTests: XCTestCase {
 
     func testAWebAddressReadsBackAsTyped() throws {
         for text in ["see https://a.b/c_d here", "https://a.b/c_d_e", "https://a.b/c*d*e", "www.a.com/c_d", "WWW.a.com/~x",
-                     "me_too@a.com", "https://a.b/?a[0]=1&amp;b", "(https://a.b/c_d) _x_", "https://a.b/c\\_d", "note: a_b"] {
-            for bold in [false, true] {
+                     "me_too@a.com", "https://a.b/?a[0]=1&amp;b", "(https://a.b/c_d) _x_", "https://a.b/c\\_d", "note: a_b",
+                     "*https://a.b/c_d\nhttps://a.b/c_d*", "`https://a.b/c_d\n`https://a.b/c_d"] {
+            for bold in text.contains("\n") ? [false] : [false, true] {
                 let runs = [StyledRun(text: text, bold: bold, italic: false)]
                 let data = DocumentCodec.encode(runs, as: DocumentCodec.markdownType, format: TextFileFormat())
                 let read = try DocumentCodec.decode(data, as: DocumentCodec.markdownType)
@@ -242,7 +243,7 @@ final class DocumentCodecTests: XCTestCase {
     func testAnyMixOfAddressesAndFacesIsLossless() throws {
         var random = SplitMix64(seed: 7)
         let pieces = ["https://", "http://", "www.", "a.b", "/", "_", "*", "~", "[", "]", "(", ")", "@", ":", "\\",
-                      "`", "<", ">", "&amp;", "&", ".", "?x=1", "word", " ", " ", "é", "語"]
+                      "`", "<", ">", "&amp;", "&", ".", "?x=1", "word", " ", " ", "é", "語", "\n", "https://a.b/c_d"]
         for _ in 0..<4000 {
             var runs: [StyledRun] = []
             for _ in 0..<Int.random(in: 1...3, using: &random) {
