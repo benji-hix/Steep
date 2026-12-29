@@ -39,8 +39,8 @@ extension StyledRun {
         guard attributed.length > 0 else { return [] }
         let nsString = attributed.string as NSString
         var runs: [StyledRun] = []
-        attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
-            let font = value as? PlatformFont
+        attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attrs, range, _ in
+            let font = WrittenFace.font(in: attrs)
             runs.append(nsString.substring(with: range), bold: isBold(font), italic: isItalic(font))
         }
         return runs

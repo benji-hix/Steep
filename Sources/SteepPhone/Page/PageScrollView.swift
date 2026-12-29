@@ -263,6 +263,14 @@ final class PageScrollView: UIScrollView {
         self.centredParagraph?.minY = caret.paragraphMinY
     }
 
+    /// Call when all the text has been replaced: nothing known about the old
+    /// text's place holds, so the page goes straight to the caret.
+    func settleOnNewText() {
+        stop()
+        centredParagraph = nil
+        recentre(animated: false)
+    }
+
     /// Changes how the text looks while the line being written stays where the
     /// eye left it, or the line being read when the caret is off the display.
     func holdingPlace(_ change: () -> Void) {

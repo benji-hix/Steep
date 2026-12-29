@@ -11,6 +11,7 @@
 		0E1B9F26F02285038129ACF9 /* SteepDocumentProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C74F55BC996C64C5BA63EBAC /* SteepDocumentProtectionTests.swift */; };
 		0F98DE923605C95677C29885 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 717D2A685FEB379AC2943B4E /* Assets.xcassets */; };
 		1139FE39A7C036DCE8A553F9 /* KeybindingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9558A5A9EA9C1A20C4DF30A1 /* KeybindingStore.swift */; };
+		163B80FB6674B237E355D6A9 /* SteepPages in Frameworks */ = {isa = PBXBuildFile; productRef = F42A0F2A746E194D42E7E370 /* SteepPages */; };
 		1B71F4D1CD9B559404B18B28 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4257C4D5FBA9F2B8E972ED62 /* SceneDelegate.swift */; };
 		263AD387FCED9071F929818D /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E628173ADB6F72E16FD2A0C2 /* AppIcon.icon */; };
 		323679B9FBA0812F915F23B2 /* SettingsMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4F6ACA0AA5E548F0DBFA56 /* SettingsMigration.swift */; };
@@ -122,6 +123,7 @@
 		C74F55BC996C64C5BA63EBAC /* SteepDocumentProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteepDocumentProtectionTests.swift; sourceTree = "<group>"; };
 		CAE00466E2CCCC8F766F41D2 /* Steep.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Steep.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CB585C35494FA7A61F3B1889 /* PlainTextConversionGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlainTextConversionGateTests.swift; sourceTree = "<group>"; };
+		CE01F6FD7A50DDF99001BAE4 /* SteepPages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SteepPages; path = Packages/SteepPages; sourceTree = SOURCE_ROOT; };
 		CE55406490388A5137B230C4 /* TypewriterRecenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypewriterRecenterTests.swift; sourceTree = "<group>"; };
 		CF0E889EF36BF32BDA51338F /* SteepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteepTests.swift; sourceTree = "<group>"; };
 		D43BE97510C60E4F0D43DF32 /* CanvasUIState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasUIState.swift; sourceTree = "<group>"; };
@@ -152,6 +154,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				482A6E752A6CA0251327B9C4 /* SteepCore in Frameworks */,
+				163B80FB6674B237E355D6A9 /* SteepPages in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -322,6 +325,7 @@
 			isa = PBXGroup;
 			children = (
 				7FC8AFDA82848E03F424582F /* SteepCore */,
+				CE01F6FD7A50DDF99001BAE4 /* SteepPages */,
 			);
 			path = Packages;
 			sourceTree = "<group>";
@@ -417,6 +421,7 @@
 			name = SteepPhone;
 			packageProductDependencies = (
 				D47739AAA2622CB914F3B14E /* SteepCore */,
+				F42A0F2A746E194D42E7E370 /* SteepPages */,
 			);
 			productName = SteepPhone;
 			productReference = 75540D5F3A47425EA73E8E0E /* SteepPhone.app */;
@@ -489,6 +494,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				353E6A16A8E96256465C1821 /* XCLocalSwiftPackageReference "Packages/SteepCore" */,
+				5E6097C062388C2D40ECBE9F /* XCLocalSwiftPackageReference "Packages/SteepPages" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = BCB4AA59EDC1CA04FE1E6F8D /* Products */;
@@ -965,6 +971,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SteepCore;
 		};
+		5E6097C062388C2D40ECBE9F /* XCLocalSwiftPackageReference "Packages/SteepPages" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SteepPages;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -975,6 +985,10 @@
 		D47739AAA2622CB914F3B14E /* SteepCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SteepCore;
+		};
+		F42A0F2A746E194D42E7E370 /* SteepPages */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SteepPages;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -1,4 +1,5 @@
 import SteepCore
+import SteepPages
 import XCTest
 @testable import SteepPhone
 
@@ -7,13 +8,15 @@ final class PageTests: XCTestCase {
     private var window: UIWindow!
     private var page: PageViewController!
     private var defaults: UserDefaults!
+    private var folder: URL!
     private let suite = "com.benji.SteepPhoneTests.page"
 
     override func setUp() async throws {
         defaults = UserDefaults(suiteName: suite)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        folder = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
         page = PageViewController(
-            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
         )
         window = UIWindow(windowScene: scene)
         window.rootViewController = page
@@ -27,6 +30,16 @@ final class PageTests: XCTestCase {
         window = nil
         page = nil
         defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func openPage(_ contents: String = "") async throws -> Page {
+        let url = try PageFolder(url: folder).createPage()
+        try Data(contents.utf8).write(to: url)
+        let page = Page(fileURL: url)
+        let opened = await page.openPage()
+        XCTAssertTrue(opened)
+        return page
     }
 
     private func attribute(_ key: NSAttributedString.Key, at index: Int = 0) -> Any? {
@@ -53,11 +66,13 @@ final class PageTests: XCTestCase {
         XCTAssertNotNil(attribute(.paragraphStyle))
     }
 
-    func testChangingTheSizeRestylesWhatIsAlreadyWritten() throws {
+    func testChangingTheSizeRestylesWhatIsAlreadyWritten() async throws {
         page.textView.insertText("Hello")
         let preferences = PreferencesStore(defaults: defaults)
         preferences.fontSize = 24
-        let bigger = PageViewController(themeStore: ThemeStore(defaults: defaults), preferences: preferences)
+        let bigger = PageViewController(
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: preferences
+        )
         window.rootViewController = bigger
         bigger.updatePropertiesIfNeeded()
         bigger.textView.insertText("Hello")
@@ -91,6 +106,55 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(view.smartQuotesType, .no)
         XCTAssertEqual(view.smartDashesType, .no)
         XCTAssertNotNil(view.textLayoutManager, "the page should stay on TextKit 2")
+    }
+
+    // MARK: - Saving
+
+    func testTypingOnThePageReachesTheFile() async throws {
+        page.textView.insertText("Hello")
+        let saved = await page.page.saveNow()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try String(contentsOf: page.page.fileURL, encoding: .utf8), "Hello")
+    }
+
+    /// Restyling repaints everything; it must not lose a face or write a file.
+    func testAnOpenedPageIsStyledWithoutCountingAsAnEdit() async throws {
+        let opened = PageViewController(
+            page: try await openPage("one **two**"),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = opened
+        opened.updatePropertiesIfNeeded()
+        let storage = opened.textView.textStorage
+        let font = try XCTUnwrap(storage.attribute(.font, at: 5, effectiveRange: nil) as? UIFont)
+        XCTAssertEqual(font.fontName, SteepFont.bold)
+        XCTAssertNotNil(storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil))
+        XCTAssertFalse(opened.page.hasUnsavedChanges)
+        XCTAssertEqual(opened.textView.selectedRange.location, 7, "ready to carry on writing")
+    }
+
+    /// Typed as a keyboard does it: UITextInput's own `insertText` skips the
+    /// delegate, so the question is put to the delegate directly.
+    func testEditingAProtectedPageAsksFirst() async throws {
+        let lossy = "see [the site](https://example.com)"
+        let opened = PageViewController(
+            page: try await openPage(lossy),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = opened
+        opened.updatePropertiesIfNeeded()
+        let view = opened.textView
+        let end = view.selectedRange
+        func mayEdit() -> Bool? { view.delegate?.textView?(view, shouldChangeTextIn: end, replacementText: "x") }
+
+        XCTAssertEqual(mayEdit(), false)
+        let alert = try XCTUnwrap(opened.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.actions.map(\.title), ["Duplicate", "Edit Anyway", "Cancel"])
+        XCTAssertEqual(view.text, "see the site")
+        XCTAssertEqual(try String(contentsOf: opened.page.fileURL, encoding: .utf8), lossy)
+
+        opened.page.editAnyway()
+        XCTAssertEqual(mayEdit(), true)
     }
 
     // MARK: - Centring
@@ -426,6 +490,71 @@ final class PageTests: XCTestCase {
         page.textView.delegate = refusal
         page.textView.killLine()
         XCTAssertEqual(page.textView.text, "one two")
+    }
+
+    /// The same on a real protected page, where the question is what stops it.
+    func testKillLineOnAProtectedPageAsksAndChangesNothing() async throws {
+        let opened = PageViewController(
+            page: try await openPage("see [the site](https://example.com)"),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = opened
+        opened.textView.selectedRange = NSRange(location: 0, length: 0)
+        opened.textView.killLine()
+        XCTAssertEqual(opened.textView.text, "see the site")
+        XCTAssertFalse(opened.page.hasUnsavedChanges)
+        XCTAssertTrue(opened.presentedViewController is UIAlertController)
+    }
+
+    func testKillLineReachesTheFile() async throws {
+        page.textView.insertText("one two\nthree")
+        page.textView.selectedRange = NSRange(location: 4, length: 0)
+        page.textView.killLine()
+        let saved = await page.page.saveNow()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try String(contentsOf: page.page.fileURL, encoding: .utf8), "one three")
+    }
+
+    // MARK: - A long page and its file
+
+    private let paragraph = String(repeating: "The tea steeps slowly while the evening settles. ", count: 5)
+
+    func testALongPageOpensAtItsEndAndAllThere() async throws {
+        let text = (0..<200).map { "\($0) \(paragraph)" }.joined(separator: "\n")
+        page = PageViewController(
+            page: try await openPage(text),
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+        )
+        window.rootViewController = page
+        page.updatePropertiesIfNeeded()
+        layOut()
+        XCTAssertGreaterThan(page.textView.bounds.height, 10 * scrollView.bounds.height)
+        XCTAssertTrue((0.15...0.85).contains(try caretFraction()))
+        XCTAssertEqual(scrollView.contentOffset.y, scrollView.target, accuracy: 1)
+        XCTAssertFalse(page.page.hasUnsavedChanges)
+    }
+
+    /// Sync replaces the words under a page nobody is typing on.
+    func testANewVersionFromOutsideKeepsTheCaretInView() async throws {
+        write(paragraphs: 40)
+        await page.page.saveNow()
+        let url = page.page.fileURL
+        for count in [120, 2] {
+            let text = (0..<count).map { "\($0) \(paragraph)" }.joined(separator: "\n")
+            try Data(text.utf8).write(to: url)
+            await withCheckedContinuation { done in
+                page.page.revert(toContentsOf: url) { _ in done.resume() }
+            }
+            page.updatePropertiesIfNeeded()
+            layOut()
+            try await Task.sleep(for: .seconds(1.5))
+            XCTAssertEqual(page.textView.text, text)
+            let place = try caretFraction()
+            XCTAssertTrue((0.15...0.85).contains(place), "\(place) with \(count) paragraphs")
+            XCTAssertEqual(scrollView.contentOffset.y, scrollView.target, accuracy: 1)
+            XCTAssertEqual((attribute(.font) as? UIFont)?.pointSize, 18)
+            XCTAssertFalse(page.page.hasUnsavedChanges)
+        }
     }
 
     func testTextBroughtBackByUndoWearsTheCurrentSize() {

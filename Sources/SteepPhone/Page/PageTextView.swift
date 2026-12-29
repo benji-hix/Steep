@@ -4,14 +4,7 @@ import UIKit
 /// The page. Nothing typed on it is corrected, suggested or marked, as on the
 /// Mac.
 final class PageTextView: UITextView {
-    convenience init() {
-        let stack = EndlessTextContainer.onNewStack()
-        self.init(container: stack.container)
-        // The container holds the rest of its stack only weakly, so keep it
-        // until the text view has it.
-        withExtendedLifetime(stack.content) {}
-    }
-
+    /// `container` is the page's own, so typing edits the page directly.
     init(container: NSTextContainer) {
         super.init(frame: .zero, textContainer: container)
         autocorrectionType = .no

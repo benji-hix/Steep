@@ -158,23 +158,103 @@ final class DocumentCodecTests: XCTestCase {
         XCTAssertTrue(decoded.isLossless)
     }
 
-    /// Shapes CommonMark `*` emphasis cannot express. The encoder writes them,
-    /// they read back differently, and the guard catches them on the next
-    /// open. Pinned so the day the encoder handles them, these fail and move up.
-    func testEmphasisTheEncoderCannotExpressIsCaughtByTheGuard() throws {
-        let unexpressible: [[StyledRun]] = [
-            // bold, then bold-italic, then italic: the delimiter runs merge
-            [StyledRun(text: "a", bold: true, italic: false),
-             StyledRun(text: "b", bold: true, italic: true),
-             StyledRun(text: "c", bold: false, italic: true)],
-            // emphasis whose edge is punctuation touching a letter
-            [StyledRun(text: "a", bold: false, italic: false),
-             StyledRun(text: "(b)", bold: true, italic: false)],
-        ]
-        for runs in unexpressible {
+    /// Touching styled runs and punctuation at a styled edge, which plain `*`
+    /// markers cannot express. Every sequence of up to four runs, over every
+    /// face and the edges that matter.
+    func testTouchingEmphasisReadsBackAsWritten() throws {
+        let texts = ["a", "(b)", "\u{201C}c", "d."]
+        let faces = [(false, false), (true, false), (false, true), (true, true)]
+        var checked = 0
+        func check(_ runs: [StyledRun]) throws {
+            if !runs.isEmpty {
+                let bytes = Data(MarkdownText.encode(runs: runs).utf8)
+                let decoded = try DocumentCodec.decode(bytes, as: markdown)
+                checked += 1
+                if decoded.runs != runs || !decoded.isLossless {
+                    XCTFail("\(runs) as \(String(decoding: bytes, as: UTF8.self))")
+                }
+            }
+            guard runs.count < 4 else { return }
+            for (bold, italic) in faces where runs.last.map({ $0.bold != bold || $0.italic != italic }) ?? true {
+                for text in texts { try check(runs + [StyledRun(text: text, bold: bold, italic: italic)]) }
+            }
+        }
+        try check([])
+        XCTAssertEqual(checked, 30_160)
+    }
+
+    /// Any faces against any text, touching or not. Spaces at a styled edge
+    /// move outside the markers, so the text is compared, not the faces.
+    func testAnyMixOfFacesIsLossless() throws {
+        var rng = SplitMix64(seed: 0xC7)
+        let characters = Array("ab é😀👩‍👩‍👧日5 .,;:!?'\"()-—#&1*_\\`[]<>~\n$+=|^")
+        for _ in 0..<5000 {
+            var runs: [StyledRun] = []
+            for _ in 0..<Int.random(in: 1...6, using: &rng) {
+                let text = String((0..<Int.random(in: 1...4, using: &rng)).map { _ in characters.randomElement(using: &rng)! })
+                runs.append(text, bold: Bool.random(using: &rng), italic: Bool.random(using: &rng))
+            }
             let bytes = Data(MarkdownText.encode(runs: runs).utf8)
-            XCTAssertFalse(try DocumentCodec.decode(bytes, as: markdown).isLossless,
-                           String(decoding: bytes, as: UTF8.self))
+            let decoded = try DocumentCodec.decode(bytes, as: markdown)
+            XCTAssertEqual(decoded.runs.map(\.text).joined(), runs.map(\.text).joined(), String(decoding: bytes, as: UTF8.self))
+            XCTAssertTrue(decoded.isLossless, String(decoding: bytes, as: UTF8.self))
+        }
+    }
+
+    func testAPastedCarriageReturnDoesNotCostTheLineItsBold() throws {
+        let runs = [StyledRun(text: "a", bold: false, italic: false),
+                    StyledRun(text: "(b)", bold: true, italic: false),
+                    StyledRun(text: "\r\nc\rd", bold: false, italic: false)]
+        let decoded = try DocumentCodec.decode(Data(MarkdownText.encode(runs: runs).utf8), as: markdown)
+        XCTAssertEqual(decoded.runs, Array(runs[..<2]) + [StyledRun(text: "\nc\nd", bold: false, italic: false)])
+    }
+
+    /// The less readable spellings appear only where plain ones fail, so
+    /// files already on disk keep their bytes.
+    func testPlainMarkersAreKeptWhereverTheyWork() {
+        func encode(_ runs: (String, Bool, Bool)...) -> String {
+            MarkdownText.encode(runs: runs.map { StyledRun(text: $0.0, bold: $0.1, italic: $0.2) })
+        }
+        XCTAssertEqual(encode(("a", false, false), ("b", true, false), ("c", false, false)), "a**b**c")
+        XCTAssertEqual(encode(("b", true, false), (" (c)", false, true)), "**b** *(c)*")
+        XCTAssertEqual(encode(("a", true, false), ("b", true, true), ("c", false, true)), "**a**_**b**_*c*")
+        XCTAssertEqual(encode(("a", false, false), ("(b)", true, false)), "&#97;**(b)**")
+    }
+
+    // MARK: - Web addresses
+
+    func testAWebAddressReadsBackAsTyped() throws {
+        for text in ["see https://a.b/c_d here", "https://a.b/c_d_e", "https://a.b/c*d*e", "www.a.com/c_d", "WWW.a.com/~x",
+                     "me_too@a.com", "https://a.b/?a[0]=1&amp;b", "(https://a.b/c_d) _x_", "https://a.b/c\\_d", "note: a_b",
+                     "*https://a.b/c_d\nhttps://a.b/c_d*", "`https://a.b/c_d\n`https://a.b/c_d"] {
+            for bold in text.contains("\n") ? [false] : [false, true] {
+                let runs = [StyledRun(text: text, bold: bold, italic: false)]
+                let data = DocumentCodec.encode(runs, as: DocumentCodec.markdownType, format: TextFileFormat())
+                let read = try DocumentCodec.decode(data, as: DocumentCodec.markdownType)
+                XCTAssertEqual(read.runs, runs, String(decoding: data, as: UTF8.self))
+                XCTAssertTrue(read.isLossless, String(decoding: data, as: UTF8.self))
+            }
+        }
+        // Left as typed, so other editors still see a working address.
+        XCTAssertEqual(MarkdownText.encode(runs: [StyledRun(text: "see https://a.b/c_d", bold: false, italic: false)]),
+                       "see https://a.b/c_d")
+    }
+
+    func testAnyMixOfAddressesAndFacesIsLossless() throws {
+        var random = SplitMix64(seed: 7)
+        let pieces = ["https://", "http://", "www.", "a.b", "/", "_", "*", "~", "[", "]", "(", ")", "@", ":", "\\",
+                      "`", "<", ">", "&amp;", "&", ".", "?x=1", "word", " ", " ", "é", "語", "\n", "https://a.b/c_d"]
+        for _ in 0..<4000 {
+            var runs: [StyledRun] = []
+            for _ in 0..<Int.random(in: 1...3, using: &random) {
+                let text = (0..<Int.random(in: 1...7, using: &random))
+                    .map { _ in pieces.randomElement(using: &random)! }.joined()
+                runs.append(StyledRun(text: text, bold: Bool.random(using: &random), italic: Bool.random(using: &random)))
+            }
+            let data = DocumentCodec.encode(runs, as: DocumentCodec.markdownType, format: TextFileFormat())
+            let read = try DocumentCodec.decode(data, as: DocumentCodec.markdownType)
+            XCTAssertEqual(read.runs.map(\.text).joined(), runs.map(\.text).joined(), String(decoding: data, as: UTF8.self))
+            XCTAssertTrue(read.isLossless, String(decoding: data, as: UTF8.self))
         }
     }
 }

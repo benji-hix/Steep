@@ -1,11 +1,20 @@
 import SteepCore
+import SteepPages
 import SwiftUI
 import UIKit
 
 /// One page on the theme's paper, ready to type on as soon as it is on screen.
 final class PageViewController: UIViewController {
-    let textView = PageTextView()
+    let page: Page
+    let textView: PageTextView
     private(set) lazy var scrollView = PageScrollView(textView: textView)
+
+    /// Another page is about to take this one's place, so nothing more is
+    /// asked or typed here.
+    var isLeaving = false
+
+    /// Opens another page in place of this one.
+    var onOpen: ((URL) -> Void)?
 
     private let themeStore: ThemeStore
     private let preferences: PreferencesStore
@@ -15,7 +24,10 @@ final class PageViewController: UIViewController {
     /// Paper left between the words and the edge of a narrow display.
     private static let sideMargin: CGFloat = 32
 
-    init(themeStore: ThemeStore, preferences: PreferencesStore) {
+    /// `page` is already open, so nothing typed can be replaced by its contents.
+    init(page: Page, themeStore: ThemeStore, preferences: PreferencesStore) {
+        self.page = page
+        textView = PageTextView(container: page.makeTextContainer())
         self.themeStore = themeStore
         self.preferences = preferences
         super.init(nibName: nil, bundle: nil)
@@ -31,6 +43,14 @@ final class PageViewController: UIViewController {
         super.viewDidLoad()
         addPaper()
         addTextView()
+        page.textView = textView
+        page.onReload = { [weak self] in
+            self?.style()
+            self?.scrollView.settleOnNewText()
+        }
+        page.onProtectedEdit = { [weak self] in self?.askToEditProtected() }
+        textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
+        watchForFailedSaves()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -121,9 +141,93 @@ final class PageViewController: UIViewController {
     private var foldTop: CGFloat? {
         view.reservedRegions(kind: .division).first { $0.isActive && $0.frame.width > $0.frame.height }?.frame.minY
     }
+
+    // MARK: - When a save fails
+
+    private var hasWarned = false
+
+    private func watchForFailedSaves() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(pageStateChanged), name: UIDocument.stateChangedNotification, object: page
+        )
+    }
+
+    /// Once per run of failures: UIDocument keeps trying, and says so each time.
+    @objc private func pageStateChanged() {
+        guard page.documentState.contains(.savingError) else {
+            hasWarned = false
+            return
+        }
+        guard !hasWarned, presentedViewController == nil else { return }
+        hasWarned = true
+        say("This page isn’t saved yet.",
+            "Your iPhone may be out of space. Steep keeps trying, so leave it open until there is room.")
+    }
+
+    /// Something the writer needs to know, then back to the page.
+    func say(_ title: String, _ message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.takeKeyboardSoon() })
+        present(alert, animated: true)
+    }
+
+    /// The alert is still on screen when its button's action runs.
+    private func takeKeyboardSoon() {
+        Task { takeKeyboard() }
+    }
 }
 
+// MARK: - Files Steep can't save back exactly
+
 extension PageViewController: UITextViewDelegate {
+    /// The edit is dropped while the writer decides; Edit Anyway lets the next
+    /// one through.
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard !isLeaving else { return false }
+        guard page.isProtected else { return true }
+        askToEditProtected()
+        return false
+    }
+
+    private func askToEditProtected() {
+        guard presentedViewController == nil, !isLeaving else { return }
+        let alert = UIAlertController(
+            title: "Steep can’t save this file back exactly as it is.",
+            message: """
+                Editing it here rewrites the file in Steep’s own format, which can change what Steep doesn’t \
+                support, such as links, code or line endings. Duplicate leaves the original untouched.
+                """,
+            preferredStyle: .alert
+        )
+        let duplicate = UIAlertAction(title: "Duplicate", style: .default) { [weak self] _ in
+            Task { self?.duplicate() }
+        }
+        alert.addAction(duplicate)
+        alert.addAction(UIAlertAction(title: "Edit Anyway", style: .default) { [weak self] _ in
+            self?.page.editAnyway()
+            self?.takeKeyboardSoon()
+        })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+            self?.page.discardEdits()
+            self?.takeKeyboardSoon()
+        })
+        alert.preferredAction = duplicate
+        present(alert, animated: true)
+    }
+
+    func duplicate() {
+        do {
+            let copy = try page.duplicate()
+            // The copy has them, and the original stays as its file is.
+            page.discardEdits()
+            onOpen?(copy)
+        } catch {
+            say("Steep can’t make a copy.", "Your iPhone may be out of space. The original is unchanged.")
+        }
+    }
+
+    // MARK: - Following the caret
+
     func textViewDidChangeSelection(_ textView: UITextView) {
         scrollView.caretMoved()
     }

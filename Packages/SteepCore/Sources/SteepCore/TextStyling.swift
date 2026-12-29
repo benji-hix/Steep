@@ -13,9 +13,9 @@ public enum TextStyling {
     public static func applyFont(size: CGFloat, lineHeightMultiple: CGFloat, to text: NSMutableAttributedString) {
         let style = paragraphStyle(size: size, lineHeightMultiple: lineHeightMultiple)
         text.beginEditing()
-        text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
             text.addAttributes(
-                [.font: font(like: value as? PlatformFont, size: size), .paragraphStyle: style], range: range
+                [.font: font(like: WrittenFace.font(in: attrs), size: size), .paragraphStyle: style], range: range
             )
         }
         text.endEditing()
@@ -68,7 +68,7 @@ public enum TextStyling {
         /// The current style, in the face `attrs` has.
         public func restyled(_ attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
             var new = attributes
-            new[.font] = font(like: attrs[.font] as? PlatformFont, size: size)
+            new[.font] = font(like: WrittenFace.font(in: attrs), size: size)
             return new
         }
 
@@ -136,8 +136,8 @@ public enum TextStyling {
     private static func replaceFonts(in text: NSMutableAttributedString, range: NSRange,
                                      with replacement: (PlatformFont?) -> PlatformFont?) -> Bool {
         var changes: [(NSRange, PlatformFont)] = []
-        text.enumerateAttribute(.font, in: range) { value, run, _ in
-            if let new = replacement(value as? PlatformFont) { changes.append((run, new)) }
+        text.enumerateAttributes(in: range) { attrs, run, _ in
+            if let new = replacement(WrittenFace.font(in: attrs)) { changes.append((run, new)) }
         }
         guard !changes.isEmpty else { return false }
         text.beginEditing()

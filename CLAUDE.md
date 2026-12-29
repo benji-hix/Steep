@@ -80,6 +80,13 @@ xcodebuild -project Steep.xcodeproj -scheme SteepPhone \
   -destination 'platform=iOS Simulator,name=Steep Duo' -derivedDataPath /tmp/steep-phone-dd test
 ```
 
+How the phone saves pages is tested without the app, from the package's own folder:
+
+```bash
+cd Packages/SteepPages && xcodebuild test -scheme SteepPages \
+  -destination 'platform=iOS Simulator,name=Steep Duo' -derivedDataPath /tmp/steep-pages-dd
+```
+
 Installing to `/Applications` is a Release build plus `ditto`; see `docs/build-and-install.md`.
 
 `CoreSimulator is out of date`, `appintentsmetadataprocessor` and `com.apple.linkd.autoShortcut`
