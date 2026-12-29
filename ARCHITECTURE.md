@@ -10,13 +10,23 @@ Steep is a macOS writing app with a small iPhone app beside it (below); everythi
 
 ### The iPhone app
 
-`SteepPhone` (`Sources/SteepPhone`, iOS 27.1+, its own scheme and `SteepPhoneTests`) is a second app target with the Mac app's name and bundle id; its module is `SteepPhone`. It is UIKit over `SteepCore`: `AppDelegate` registers the fonts and owns the stores, `SceneDelegate` makes the window, and `PageViewController` puts one `PageTextView` (a `UITextView` on TextKit 2) on `GrainBackground`. **Nothing is saved yet**: the page is lost when the app closes.
+`SteepPhone` (`Sources/SteepPhone`, iOS 27.1+, its own scheme and `SteepPhoneTests`) is a second app target with the Mac app's name and bundle id; its module is `SteepPhone`. It is UIKit over `SteepCore`: `AppDelegate` registers the fonts and owns the stores, `SceneDelegate` makes the window, and `PageViewController` puts one `PageTextView` (a `UITextView` on TextKit 2) on `GrainBackground`.
 
 - **Typing never needs a touch.** The page takes the keyboard when it appears and each time the scene becomes active.
 - **It puts down exactly what is typed.** Autocorrect, spelling marks, capitals, smart punctuation, predictions and Writing Tools are off, as on the Mac.
 - **Styling goes through `updateProperties()`**, where UIKit tracks the stores it reads, and `TextStyling.Current`.
 - The column sits inside the safe area, which on a closed iPhone Duo keeps it beside the camera, and ends at the on-screen keyboard when there is one.
 - The caret is trimmed to the letters in `caretRect(for:)`; the system's fills the line spacing too.
+
+**Pages on the phone** live in `Packages/SteepPages`, built on UIDocument, with tests that need a simulator but not the app. `PageFolder.local` is `Documents/Pages`, flat, holding only pages named by date. `LastPage` reopens the page that was open last, or starts one. `Page` is the phone's `SteepDocument`: it owns the text storage the text view edits, and markdown exists only at read and save time. Its rules, each measured on iOS 27.3 and pinned by a test:
+
+- **Every page is saved within about a second of its first unsaved edit**, timed from the first so steady typing cannot put it off. UIDocument's own autosave waits up to 15 seconds; it still covers leaving the app and retries after a failure.
+- **Edits are counted from the storage, never through an undo manager.** Giving the document one as well would count twice. Bold and italic change only attributes, as a theme does, so a face change calls `noteChange()` itself.
+- **Saving encodes off the main thread.** `contents(forType:)` takes a `Snapshot`; `writeContents` encodes it. At 50,000 words the encoding takes about 0.2 s in a debug build.
+- **A protected file (§1) is refused in `save` and again in `writeContents`**, not by throwing from `contents(forType:)`, so every caller hears back. The first edit asks: Duplicate, Edit Anyway or Cancel.
+- **A reload never drops words.** UIDocument reloads when its file changes outside the app. A writer that coordinates with `.forReplacing` does not get unsaved edits saved first, so `revert` puts them in a page of their own. Sync should use `.forMerging`, which does. A write that is not coordinated is not noticed at all and the next save replaces it.
+- **Close with `closePage()`.** UIDocument closes even when the last save failed, and never answers a second close; `closePage` stays open holding the words, and answers.
+- Open a new page with `openPage()` after creating its file. A page that was only saved, never opened, does not reload.
 
 ### Documents (data layer)
 
