@@ -26,8 +26,28 @@ final class PageProtectionTests: PageTestCase {
         XCTAssertFalse(autosaved)
         XCTAssertThrowsError(try page.writeContents(page.snapshot, andAttributes: nil,
                                                     safelyTo: page.fileURL, for: .forOverwriting))
-        _ = await page.closePage()
+        let closed = await page.closePage()
+        XCTAssertFalse(closed, "still open, holding words that are nowhere else")
         XCTAssertEqual(text(page.fileURL), lossy)
+
+        page.discardEdits()
+        XCTAssertEqual(page.textStorage.string, "see the site and this")
+        XCTAssertTrue(page.isProtected)
+        let closedNow = await page.closePage()
+        XCTAssertTrue(closedNow)
+        XCTAssertEqual(text(page.fileURL), lossy)
+    }
+
+    /// An edit that no delegate was asked about is not left unsaved in silence.
+    func testAnEditThatSkippedTheQuestionStillRaisesIt() async throws {
+        let page = try await open(lossy)
+        var asked = 0
+        page.onProtectedEdit = { asked += 1 }
+        type(" more", in: page)
+        XCTAssertEqual(asked, 1)
+        page.editAnyway()
+        let saved = await eventually { text(page.fileURL) == "see the site and **this** more" }
+        XCTAssertTrue(saved)
     }
 
     func testDuplicateHoldsWhatIsShownAndIsNotProtected() async throws {

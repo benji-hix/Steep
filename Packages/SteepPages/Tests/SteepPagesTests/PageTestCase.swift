@@ -46,6 +46,10 @@ class PageTestCase: XCTestCase {
         ((try? FileManager.default.contentsOfDirectory(atPath: folder.url.path)) ?? []).sorted()
     }
 
+    var contents: [String: String] {
+        Dictionary(uniqueKeysWithValues: fileNames.map { ($0, text(folder.url.appending(path: $0)) ?? "unreadable") })
+    }
+
     /// Waits for something that happens on its own, such as an autosave.
     @nonobjc func eventually(within seconds: Double = 6, _ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)

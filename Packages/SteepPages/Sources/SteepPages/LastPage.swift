@@ -14,23 +14,26 @@ public struct LastPage {
     }
 
     /// By name, since the app's folder can move between launches.
-    public func remember(_ page: Page) {
-        defaults.set(page.fileURL.lastPathComponent, forKey: Self.key)
+    public func remember(_ url: URL) {
+        defaults.set(url.lastPathComponent, forKey: Self.key)
     }
 
     /// A page that is gone or can no longer be read is left alone, and a new
-    /// one opens instead.
-    public func open() async throws -> Page {
+    /// one opens instead. `unreadable` names one that is there but would not
+    /// open.
+    public func open() async throws -> (page: Page, unreadable: String?) {
+        var unreadable: String?
         if let name = defaults.string(forKey: Self.key) {
             let url = folder.url.appending(path: name)
             if FileManager.default.fileExists(atPath: url.path) {
                 let page = Page(fileURL: url)
-                if await page.openPage() { return page }
+                if await page.openPage() { return (page, nil) }
+                unreadable = url.deletingPathExtension().lastPathComponent
             }
         }
         let page = Page(fileURL: try folder.createPage())
         guard await page.openPage() else { throw CocoaError(.fileReadUnknown) }
-        remember(page)
-        return page
+        remember(page.fileURL)
+        return (page, unreadable)
     }
 }

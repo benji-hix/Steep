@@ -40,6 +40,7 @@ final class PageViewController: UIViewController {
         addTextView()
         page.textView = textView
         page.onReload = { [weak self] in self?.setNeedsUpdateProperties() }
+        page.onProtectedEdit = { [weak self] in self?.askToEditProtected() }
         textView.delegate = self
         textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
         watchForFailedSaves()
@@ -137,11 +138,13 @@ final class PageViewController: UIViewController {
         }
         guard !hasWarned, presentedViewController == nil else { return }
         hasWarned = true
-        let alert = UIAlertController(
-            title: "This page isn’t saved yet.",
-            message: "Your iPhone may be out of space. Steep keeps trying, so leave it open until there is room.",
-            preferredStyle: .alert
-        )
+        say("This page isn’t saved yet.",
+            "Your iPhone may be out of space. Steep keeps trying, so leave it open until there is room.")
+    }
+
+    /// Something the writer needs to know, then back to the page.
+    func say(_ title: String, _ message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.takeKeyboardSoon() })
         present(alert, animated: true)
     }
@@ -173,20 +176,31 @@ extension PageViewController: UITextViewDelegate {
                 """,
             preferredStyle: .alert
         )
-        let duplicate = UIAlertAction(title: "Duplicate", style: .default) { [weak self] _ in self?.duplicate() }
+        let duplicate = UIAlertAction(title: "Duplicate", style: .default) { [weak self] _ in
+            Task { self?.duplicate() }
+        }
         alert.addAction(duplicate)
         alert.addAction(UIAlertAction(title: "Edit Anyway", style: .default) { [weak self] _ in
             self?.page.editAnyway()
             self?.takeKeyboardSoon()
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.takeKeyboardSoon() })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+            self?.page.discardEdits()
+            self?.takeKeyboardSoon()
+        })
         alert.preferredAction = duplicate
         present(alert, animated: true)
     }
 
     func duplicate() {
-        guard let copy = try? page.duplicate() else { return }
-        onOpen?(copy)
+        do {
+            let copy = try page.duplicate()
+            // The copy has them, and the original stays as its file is.
+            page.discardEdits()
+            onOpen?(copy)
+        } catch {
+            say("Steep can’t make a copy.", "Your iPhone may be out of space. The original is unchanged.")
+        }
     }
 }
 
