@@ -3,6 +3,10 @@ import AppKit
 @testable import SteepCore
 
 final class PasteNormalizerTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        SteepFont.register()
+    }
 
     // Fonts that reliably carry the symbolic traits, independent of which
     // concrete family the test machine resolves them to.
