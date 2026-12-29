@@ -31,6 +31,8 @@ struct DriveFile: Codable, Equatable, Sendable {
 struct DriveRevision: Codable, Equatable, Sendable {
     var id: String
     var md5Checksum: String?
+    /// Always UTC and to the millisecond, so it sorts as text.
+    var modifiedTime: String
 }
 
 /// The few Google Drive requests that sync needs.
@@ -113,6 +115,14 @@ actor DriveClient {
         return try await task.value.access
     }
 
+    /// Which Google account this is, as an ID that means nothing elsewhere.
+    func account() async throws -> String {
+        struct Answer: Decodable { struct User: Decodable { var permissionId: String }; var user: User }
+        let answer: Answer = try await json("GET", "https://www.googleapis.com/drive/v3/about",
+                                            ["fields": "user(permissionId)"])
+        return answer.user.permissionId
+    }
+
     // MARK: - Files
 
     /// Nil when the file is gone, or out of reach of the permission: Google
@@ -186,11 +196,16 @@ actor DriveClient {
                            body: content, type: file.mimeType)
     }
 
+    func rename(_ id: String, to name: String) async throws {
+        _ = try await data("PATCH", "\(Self.files)/\(id)", ["fields": "id"],
+                           body: JSONEncoder().encode(["name": name]), type: "application/json")
+    }
+
     func revisions(of id: String) async throws -> [DriveRevision] {
         struct Page: Decodable { var revisions: [DriveRevision]; var nextPageToken: String? }
         var found: [DriveRevision] = [], next: String?
         repeat {
-            var query = ["pageSize": "1000", "fields": "nextPageToken,revisions(id,md5Checksum)"]
+            var query = ["pageSize": "1000", "fields": "nextPageToken,revisions(id,md5Checksum,modifiedTime)"]
             query["pageToken"] = next
             let page: Page = try await json("GET", "\(Self.files)/\(id)/revisions", query)
             found += page.revisions
@@ -199,8 +214,11 @@ actor DriveClient {
         return found
     }
 
+    /// Google only hands over an old revision once it is marked to be kept.
     func download(revision: String, of id: String) async throws -> Data {
-        try await data("GET", "\(Self.files)/\(id)/revisions/\(revision)", ["alt": "media"])
+        _ = try await data("PATCH", "\(Self.files)/\(id)/revisions/\(revision)", ["fields": "id"],
+                           body: Data(#"{"keepForever":true}"#.utf8), type: "application/json")
+        return try await data("GET", "\(Self.files)/\(id)/revisions/\(revision)", ["alt": "media"])
     }
 
     private static func contentType(for name: String) -> String {

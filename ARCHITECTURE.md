@@ -65,8 +65,8 @@ For the iPhone app; the Mac app does not use it, and opens the same files throug
 - **Permission** is `drive.file`: Steep reaches the files it made and the ones picked in Google's picker, which is part of the sign-in page (`GoogleSignIn`). A page started on the Mac must be picked once. The sign-in is kept in the Keychain (`TokenStore`).
 - **What to do with a page** is decided by `SyncStep`, a pure function of three MD5s: here, in Drive, and what both held after the last sync.
 - **Both sides changed** means two pages. The phone's moves aside as "(iPhone copy)", taking an open document with it, and Drive's keeps the name.
-- **Nothing is deleted**, on either side. A page removed in Drive stays on the phone, and goes back up if it is written in again.
-- **Drive has no "write only if unchanged".** `DriveSync.upload` looks at the file just before sending, and `confirmUpload` reads the revisions afterwards. Another device's save caught in between is brought back as "(other copy)".
+- **Nothing is deleted**, on either side. A page removed in Drive stays on the phone, is listed by `pagesOnlyHere()`, and goes back up if it is written in again.
+- **Drive has no "write only if unchanged".** `DriveSync.upload` looks at the file just before sending, and `confirmUpload` reads the revisions afterwards. Another device's save caught in between is brought back as "(other copy)". Google hands over an old revision only once it is marked `keepForever`.
 - **Any step can be cut off.** What is about to be sent goes in the ledger first, and new files get their ID in advance, so a lost answer causes neither a false conflict nor a second file. `testCutOffAnywhereNothingIsLost` cuts the connection at every request in turn.
 - **Every local write is coordinated**, with `.forMerging`. `.forReplacing` does not ask an open document to save first, and its unsaved typing would be lost.
 

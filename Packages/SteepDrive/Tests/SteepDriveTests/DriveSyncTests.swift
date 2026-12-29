@@ -179,12 +179,20 @@ final class DriveSyncTests: XCTestCase {
     func testAMacSaveJustBeforeTheUploadIsNotBuried() async throws {
         let sync = try await startWith("start")
         try phoneSaves("page.md", "phone words")
-        await drive.before("PATCH") { $0.macSaves("page.md", "mac words") }
+        await drive.before("PATCH") {
+            $0.macSaves("page.md", "mac draft")
+            $0.macSaves("page.md", "mac words")
+        }
+        // Cut off between the two rescues, neither may be done twice.
+        await drive.before("PATCH /drive/v3/files/") { $0.before("PATCH /drive/v3/files/") { $0.fail("PATCH", .offline) } }
+        let outcome = await sync.sync()
+        XCTAssertEqual(outcome, .waiting)
         await assertSyncs(sync)
         XCTAssertEqual(phone("page.md"), "phone words")
-        XCTAssertEqual(phone("page (other copy).md"), "mac words")
+        XCTAssertEqual(phone("page (other copy).md"), "mac draft")
+        XCTAssertEqual(phone("page (other copy 2).md"), "mac words")
         let names = await drive.names()
-        XCTAssertEqual(names, ["page (other copy).md", "page.md"])
+        XCTAssertEqual(names, ["page (other copy 2).md", "page (other copy).md", "page.md"])
     }
 
     func testAMacSaveJustAfterTheUploadKeepsBoth() async throws {
@@ -313,7 +321,141 @@ final class DriveSyncTests: XCTestCase {
         XCTAssertEqual(Set(try phoneNames().compactMap(phone)), ["first", "second"])
     }
 
+    func testChangingOnlyTheCapitalsAddsNoNumber() async throws {
+        let sync = try await startWith("one")
+        await drive.macRenames("page.md", to: "Page.md")
+        await assertSyncs(sync)
+        XCTAssertEqual(try phoneNames(), ["Page.md"])
+    }
+
+    func testARenameOnThePhoneReachesDrive() async throws {
+        let sync = try await startWith("one")
+        try FileManager.default.moveItem(at: pages.appending(path: "page.md"), to: pages.appending(path: "Letter.md"))
+        await drive.fail("PATCH", .offline)
+        let outcome = await sync.sync()
+        XCTAssertEqual(outcome, .waiting)
+        await assertSyncs(try open())
+        XCTAssertEqual(try phoneNames(), ["Letter.md"])
+        let names = await drive.names()
+        XCTAssertEqual(names, ["Letter.md"])
+    }
+
+    func testARenameCutOffHalfWayIsFinished() async throws {
+        _ = try await startWith("one")
+        await drive.macRenames("page.md", to: "new.md")
+        // The app was closed after the file moved and before that was noted.
+        var state = try SyncLedger.load(from: ledger)
+        state.pages[0].movingTo = "new.md"
+        state.pages[0].driveName = "new.md"
+        try state.save(to: ledger)
+        try FileManager.default.moveItem(at: pages.appending(path: "page.md"), to: pages.appending(path: "new.md"))
+        try phoneSaves("new.md", "one, and typed since")
+        await assertSyncs(try open())
+        XCTAssertEqual(try phoneNames(), ["new.md"])
+        let names = await drive.names()
+        XCTAssertEqual(names, ["new.md"])
+    }
+
+    func testAPageRemovedDuringTheRunDoesNotComeBackOld() async throws {
+        let sync = try await startWith("old words")
+        try phoneSaves("page.md", "new words")
+        await drive.before("/revisions") { $0.macTrashes("page.md") }
+        await assertSyncs(sync)
+        await assertSyncs(sync)
+        XCTAssertEqual(try phoneNames().compactMap(phone), ["new words"])
+        let count = await drive.names().count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testANewPageRemovedBeforeItsAnswerCameBackGoesUpAgain() async throws {
+        try phoneSaves("page.md", "one")
+        await drive.fail("POST /upload", .loseAnswer)
+        _ = await (try open()).sync()
+        await drive.macTrashes("page.md")
+        try phoneSaves("page.md", "one two")
+        await assertSyncs(try open())
+        await assertSyncs(try open())
+        let names = await drive.names()
+        XCTAssertEqual(names, ["page.md"])
+    }
+
+    func testAVeryLongNameStillGetsItsCopy() async throws {
+        let name = String(repeating: "é", count: 120) + ".md"
+        let sync = try await startWith("start", named: name)
+        try phoneSaves(name, "phone words")
+        await drive.macSaves(name, "mac words")
+        await assertSyncs(sync)
+        XCTAssertEqual(Set(try phoneNames().compactMap(phone)), ["phone words", "mac words"])
+    }
+
+    // MARK: - Out of reach
+
+    func testAnotherAccountGetsAllThePages() async throws {
+        let sync = try await startWith("one")
+        _ = try await sync.useFolder(from: .init(code: "c", verifier: "v", pickedIDs: [FakeDrive.folder]))
+        try await sync.signOut()
+        await drive.changeAccount()
+        _ = try await sync.useFolder(from: .init(code: "c", verifier: "v", pickedIDs: [FakeDrive.folder]))
+        await assertSyncs(sync)
+        let names = await drive.names()
+        XCTAssertEqual(names, ["page.md"])
+    }
+
+    func testAPageOutOfReachIsReported() async throws {
+        let sync = try await startWith("one")
+        await drive.forgetPermission("page.md")
+        await assertSyncs(sync)
+        var alone = await sync.pagesOnlyHere()
+        XCTAssertEqual(alone, ["page.md"])
+        await drive.pick("page.md")
+        await assertSyncs(sync)
+        alone = await sync.pagesOnlyHere()
+        XCTAssertEqual(alone, [])
+    }
+
+    func testPickedTextWithoutAnExtensionArrivesAndAPictureIsReported() async throws {
+        await drive.macSaves("notes", "plain words")
+        await drive.setType("notes", "text/plain")
+        await drive.macSaves("photo.png", "not text")
+        await drive.setType("photo.png", "image/png")
+        await drive.pick("notes")
+        await drive.pick("photo.png")
+        let notes = await drive.id(of: "notes")!, photo = await drive.id(of: "photo.png")!
+        let sync = try open()
+        try await sync.addPages(from: .init(code: "c", verifier: "v", pickedIDs: [notes, photo]))
+        let outcome = await sync.sync()
+        XCTAssertEqual(outcome, .stuck([photo]))
+        XCTAssertEqual(try phoneNames(), ["notes.txt"])
+        await assertSyncs(sync)
+    }
+
     // MARK: - Interruptions
+
+    func testMacAutosavesAfterALostAnswerMakeNoPile() async throws {
+        let sync = try await startWith("start")
+        try phoneSaves("page.md", "phone words")
+        await drive.fail("PATCH", .loseAnswer)
+        _ = await sync.sync()
+        for count in 1...5 { await drive.macSaves("page.md", "phone words and \(count)") }
+        await assertSyncs(try open())
+        // One copy, because the last word on both sides differs and sync cannot
+        // tell that the Mac had seen the phone's.
+        XCTAssertEqual(try phoneNames(), ["page (iPhone copy).md", "page.md"])
+        XCTAssertEqual(phone("page.md"), "phone words and 5")
+    }
+
+    func testAListThatLagsAfterALostAnswerIsNotAConflict() async throws {
+        let sync = try await startWith("one")
+        try phoneSaves("page.md", "two")
+        await drive.fail("PATCH", .loseAnswer)
+        _ = await sync.sync()
+        try phoneSaves("page.md", "three")
+        await drive.listNextAs("page.md", "one")
+        await assertSyncs(sync)
+        XCTAssertEqual(try phoneNames(), ["page.md"])
+        let remote = await drive.text("page.md")
+        XCTAssertEqual(remote, "three")
+    }
 
     func testOfflineEditsGoUpLater() async throws {
         let sync = try await startWith("one")

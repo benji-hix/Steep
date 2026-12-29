@@ -72,20 +72,35 @@ struct PageFolder: Sendable {
 
     /// `name`, or `name` with a note and then a number, whichever is free. Case
     /// is ignored: the Mac takes "Page.md" and "page.md" for the same file.
-    func freeName(for name: String, note: String? = nil, taken: some Sequence<String>) throws -> String {
-        let used = Set((try names() + taken).map { $0.lowercased() })
-        let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+    /// `own` is the page's present name, which it may keep.
+    func freeName(for name: String, note: String? = nil, own: String? = nil,
+                  taken: some Sequence<String>) throws -> String {
+        let used = Set((try names().filter { $0 != own } + taken).map { $0.lowercased() })
+        let ext = (name as NSString).pathExtension
+        var stem = (name as NSString).deletingPathExtension
+        // A file name holds 255 bytes; this leaves room for the note.
+        while stem.utf8.count + ext.utf8.count > 220 { stem.removeLast() }
         for number in 1... {
             let label = [note, number > 1 ? "\(number)" : nil].compactMap(\.self).joined(separator: " ")
-            let candidate = label.isEmpty ? name : "\(stem) (\(label)).\(ext)"
+            let candidate = label.isEmpty ? "\(stem).\(ext)" : "\(stem) (\(label)).\(ext)"
             if !used.contains(candidate.lowercased()) { return candidate }
         }
         fatalError("unreachable")
     }
 
-    /// Drive allows characters in a name that a file here cannot have.
-    static func localName(for driveName: String) -> String {
-        driveName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+    /// What a file in Drive is called here, or nil if it is not a page. Drive
+    /// allows characters that a file here cannot have, and text with no
+    /// extension or an unknown one.
+    static func localName(for file: DriveFile) -> String? {
+        let name = file.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard file.md5Checksum != nil else { return nil }
+        let visible = name.hasPrefix(".") ? "_" + name.dropFirst() : name
+        if extensions.contains((visible as NSString).pathExtension.lowercased()) { return visible }
+        switch file.mimeType {
+        case "text/plain": return visible + ".txt"
+        case "text/markdown", "text/x-markdown": return visible + ".md"
+        default: return nil
+        }
     }
 
     private func file(_ name: String) -> URL { url.appending(path: name, directoryHint: .notDirectory) }

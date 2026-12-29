@@ -10,6 +10,13 @@ struct SyncLedger: Codable, Equatable {
         /// MD5 of what both sides held after the last sync.
         var agreed: String?
         var upload: Upload?
+        /// Written down before the file here moves, so a move that was cut off
+        /// is finished instead of being taken for a new page.
+        var movingTo: String?
+        /// Renamed here, and Drive has not been told yet.
+        var renamedHere: Bool?
+        /// Removed from Drive or out of reach; the only copy is here.
+        var onlyHere: Bool?
     }
 
     /// Written down before the bytes leave, so an upload whose answer was lost
@@ -21,6 +28,8 @@ struct SyncLedger: Codable, Equatable {
         var earlierRevisions: Set<String>
     }
 
+    /// File IDs mean nothing to another account.
+    var account: String?
     var folderID: String?
     /// Picked by the writer and not yet brought over.
     var picked: [String] = []

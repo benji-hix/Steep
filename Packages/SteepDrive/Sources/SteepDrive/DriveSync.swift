@@ -23,6 +23,7 @@ public actor DriveSync {
     }
 
     private struct StillChanging: Error {}
+    private struct NotAPage: Error {}
 
     private let signIn: GoogleSignIn
     private let client: DriveClient
@@ -61,7 +62,7 @@ public actor DriveSync {
     /// Signs in, and takes the picked folder as the place for new pages. False
     /// when no folder was picked.
     public func useFolder(from grant: GoogleSignIn.Grant) async throws -> Bool {
-        try await client.signIn(with: grant, redirectURI: signIn.redirectURI)
+        try await signIn(with: grant)
         for id in grant.pickedIDs {
             guard let file = try await client.file(id), file.mimeType == DriveFile.folderType else { continue }
             try change { $0.folderID = id }
@@ -78,13 +79,22 @@ public actor DriveSync {
 
     /// Signs in, and brings over the picked pages on the next sync.
     public func addPages(from grant: GoogleSignIn.Grant) async throws {
-        // Noted first: if signing in fails half way, the pick is not lost.
+        try await signIn(with: grant)
         try change { ledger in
             ledger.picked += grant.pickedIDs.filter { id in
                 !ledger.picked.contains(id) && !ledger.pages.contains { $0.fileID == id }
             }
         }
+    }
+
+    /// With another account the pages here are new to Drive, and go up afresh.
+    private func signIn(with grant: GoogleSignIn.Grant) async throws {
         try await client.signIn(with: grant, redirectURI: signIn.redirectURI)
+        let account = try await client.account()
+        try change { ledger in
+            if let known = ledger.account, known != account { ledger = SyncLedger() }
+            ledger.account = account
+        }
     }
 
     /// The pages stay where they are, on both sides.
@@ -100,6 +110,12 @@ public actor DriveSync {
             if let known = agreed[name] { return known != PageFolder.md5(data) }
             return !data.isEmpty
         }
+    }
+
+    /// Pages that were in Drive and are not any more, or are out of Steep's
+    /// reach. They go up again when they are next written in.
+    public func pagesOnlyHere() -> [String] {
+        ledger.pages.filter { $0.onlyHere == true }.map(\.localName)
     }
 
     /// Call it after a save, on opening the app and when a connection returns.
@@ -144,6 +160,7 @@ public actor DriveSync {
 
     private func run(in folderID: String) async throws -> Outcome {
         let listed = try await client.files(in: folderID)
+        let known = Set(ledger.pages.map(\.fileID))
         var stuck: [String] = []
 
         for id in ledger.pages.map(\.fileID) {
@@ -153,7 +170,7 @@ public actor DriveSync {
                 // trusted when it says that nothing has changed.
                 let page = page(id)
                 var remote = listed.first { $0.id == id }
-                if remote?.md5Checksum != page?.agreed || remote?.name != page?.driveName {
+                if page?.upload != nil || remote?.md5Checksum != page?.agreed || remote?.name != page?.driveName {
                     remote = try await client.file(id)
                 }
                 try await reconcile(id, remote: remote, folderID: folderID)
@@ -162,12 +179,19 @@ public actor DriveSync {
         }
         for id in ledger.picked {
             let done = try await attempt {
-                if let file = try await client.file(id), !file.isTrashed { try await bringOver(file, folderID: folderID) }
+                let file = try await client.file(id)
+                guard let file, !file.isTrashed, PageFolder.localName(for: file) != nil else {
+                    try change { $0.picked.removeAll { $0 == id } }
+                    throw NotAPage()
+                }
+                try await bringOver(file, folderID: folderID)
                 try change { $0.picked.removeAll { $0 == id } }
             }
             if !done { stuck.append(id) }
         }
-        for file in listed {
+        // The list is from the start of the run. A page dropped since then is not
+        // a new one.
+        for file in listed where !known.contains(file.id) {
             let done = try await attempt { try await bringOver(file, folderID: folderID) }
             if !done { stuck.append(file.name) }
         }
@@ -196,8 +220,7 @@ public actor DriveSync {
 
     /// A page in Drive that this device does not have yet.
     private func bringOver(_ file: DriveFile, folderID: String) async throws {
-        guard PageFolder.isPage(file.name), file.md5Checksum != nil, page(file.id) == nil else { return }
-        let wanted = PageFolder.localName(for: file.name)
+        guard let wanted = PageFolder.localName(for: file), page(file.id) == nil else { return }
         let known = ledger.pages.map(\.localName)
         let untracked = try folder.names().filter { !known.contains($0) }
         // A page of the same name that sync has never seen is compared, not
@@ -211,33 +234,38 @@ public actor DriveSync {
 
     private func reconcile(_ id: String, remote listed: DriveFile?, folderID: String) async throws {
         var remote = listed
+        try finishMove(id)
         // The page can change on either side while this works. Each round looks
         // again; a page that will not hold still waits for the next run.
         for _ in 0..<4 {
-            if remote?.isTrashed == true { remote = nil }
+            let isTrashed = remote?.isTrashed == true
+            if isTrashed { remote = nil }
             if let remote {
                 guard remote.md5Checksum != nil else { throw DriveError.garbled }
                 if page(id)?.upload != nil { try await confirmUpload(id, remote: remote) }
-                try followRename(id, to: remote.name)
+                try followRename(id, to: remote)
             }
+            try noticeRenameHere(id)
+            if remote != nil { try await sendRename(id) }
             guard let page = page(id) else { return }
             let content = try folder.read(page.localName)
             let local = content.map(PageFolder.md5)
             switch SyncStep.next(agreed: page.agreed, local: local, remote: remote?.md5Checksum) {
             case .leave:
+                try change(id) { $0.onlyHere = true }
                 return
             case .forget:
                 try change { $0.pages.removeAll { $0.fileID == id } }
                 return
             case .settle:
-                if page.agreed != local { try change(id) { $0.agreed = local } }
+                try change(id) { $0.agreed = local; $0.onlyHere = nil }
                 return
             case .create:
                 // A first try that never arrived goes again under its own ID;
                 // a file that was removed from Drive needs a new one.
-                if page.agreed != nil { try change { $0.pages.removeAll { $0.fileID == id } } }
+                let neverArrived = page.agreed == nil && !isTrashed
                 try await create(named: page.localName, holding: content!, in: folderID,
-                                 as: page.agreed == nil ? id : nil)
+                                 as: neverArrived ? id : nil, replacing: id)
                 return
             case .download:
                 if try await download(remote!, to: page.localName, ifStill: local) { return }
@@ -256,12 +284,12 @@ public actor DriveSync {
     }
 
     private func create(named name: String, holding content: Data, in folderID: String,
-                        as existing: String? = nil) async throws {
+                        as existing: String? = nil, replacing old: String? = nil) async throws {
         let id: String
         if let existing { id = existing } else { id = try await client.newID() }
         let upload = SyncLedger.Upload(md5: PageFolder.md5(content), earlierRevisions: [])
         try change {
-            $0.pages.removeAll { $0.fileID == id }
+            $0.pages.removeAll { $0.fileID == id || $0.fileID == old }
             $0.pages.append(.init(fileID: id, localName: name, driveName: name, upload: upload))
         }
         try await client.create(id, named: name, in: folderID, holding: content)
@@ -282,13 +310,17 @@ public actor DriveSync {
     private func confirmUpload(_ id: String, remote: DriveFile) async throws {
         guard let upload = page(id)?.upload else { return }
         let new = try await client.revisions(of: id).filter { !upload.earlierRevisions.contains($0.id) }
+            .sorted { $0.modifiedTime < $1.modifiedTime }
         // Another device saved in the moment between looking and sending. The
-        // upload buried its words in the file's history; bring them back.
-        for revision in new where revision.md5Checksum != upload.md5 && revision.md5Checksum != remote.md5Checksum {
+        // upload buried its words in the file's history; bring them back. What
+        // came after the upload was made from it, or is still the head.
+        let landed = new.firstIndex { $0.md5Checksum == upload.md5 } ?? 0
+        for revision in new[..<landed] where revision.md5Checksum != remote.md5Checksum {
             let content = try await client.download(revision: revision.id, of: id)
             let name = try folder.freeName(for: page(id)!.localName, note: "other copy",
                                            taken: ledger.pages.map(\.localName))
             _ = try folder.write(content, to: name, ifStill: nil)
+            try change(id) { $0.upload?.earlierRevisions.insert(revision.id) }
         }
         try change(id) {
             // If Drive holds something else by now, the other device never saw
@@ -304,16 +336,41 @@ public actor DriveSync {
         let md5 = PageFolder.md5(content)
         guard md5 == file.md5Checksum else { return false }
         guard try folder.write(content, to: name, ifStill: local) else { return false }
-        try change(file.id) { $0.agreed = md5 }
+        try change(file.id) { $0.agreed = md5; $0.onlyHere = nil }
         return true
     }
 
-    private func followRename(_ id: String, to driveName: String) throws {
-        guard let page = page(id), page.driveName != driveName, PageFolder.isPage(driveName) else { return }
+    // MARK: - Names
+
+    private func followRename(_ id: String, to file: DriveFile) throws {
+        guard let page = page(id), page.driveName != file.name, let wanted = PageFolder.localName(for: file) else { return }
         let others = ledger.pages.filter { $0.fileID != id }.map(\.localName)
-        let name = try folder.freeName(for: PageFolder.localName(for: driveName), taken: others)
-        if try folder.names().contains(page.localName) { try folder.move(page.localName, to: name) }
-        try change(id) { $0.localName = name; $0.driveName = driveName }
+        let name = try folder.freeName(for: wanted, own: page.localName, taken: others)
+        try change(id) { $0.movingTo = name; $0.driveName = file.name; $0.renamedHere = nil }
+        try finishMove(id)
+    }
+
+    private func finishMove(_ id: String) throws {
+        guard let page = page(id), let name = page.movingTo else { return }
+        if name != page.localName, try folder.names().contains(page.localName) {
+            try folder.move(page.localName, to: name)
+        }
+        try change(id) { $0.localName = name; $0.movingTo = nil }
+    }
+
+    /// A page that is gone while a new one holds exactly its words was renamed.
+    private func noticeRenameHere(_ id: String) throws {
+        guard let page = page(id), let agreed = page.agreed, agreed != PageFolder.md5(Data()) else { return }
+        let names = try folder.names(), known = ledger.pages.map(\.localName)
+        guard !names.contains(page.localName) else { return }
+        let match = try names.first { try !known.contains($0) && folder.read($0).map(PageFolder.md5) == agreed }
+        if let match { try change(id) { $0.localName = match; $0.renamedHere = true } }
+    }
+
+    private func sendRename(_ id: String) async throws {
+        guard let page = page(id), page.renamedHere == true else { return }
+        try await client.rename(id, to: page.localName)
+        try change(id) { $0.driveName = page.localName; $0.renamedHere = nil }
     }
 
     // MARK: - The ledger

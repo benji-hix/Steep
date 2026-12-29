@@ -5,9 +5,11 @@ import Foundation
 /// builds real requests and reads real answers. It keeps every revision, hides
 /// files the app was not given, and can fail on cue.
 actor FakeDrive {
+    struct Revision { var id: String, content: Data, time: String, kept = false }
+
     struct File {
         var name: String, mimeType: String, parent: String? = nil
-        var revisions: [(id: String, content: Data)] = []
+        var revisions: [Revision] = []
         var trashed = false
         /// The narrow permission: Steep sees what it made and what was picked.
         var visible = true
@@ -22,6 +24,8 @@ actor FakeDrive {
     ]
     private(set) var log: [String] = []
     private var count = 0
+    private var account = "me"
+    private var staleList: [[String: String]]?
     private var validAccess: Set<String> = []
     private var refreshWorks = true
     private var faults: [(matching: String, fault: Fault)] = []
@@ -53,11 +57,23 @@ actor FakeDrive {
             files[id] = File(name: name, mimeType: "text/markdown", parent: Self.folder, visible: false)
             return id
         }()
-        files[id]!.revisions.append((nextID("rev"), content))
+        files[id]!.revisions.append(revision(content))
     }
     func macRenames(_ name: String, to new: String) { files[id(of: name)!]!.name = new }
     func macTrashes(_ name: String) { files[id(of: name)!]!.trashed = true }
     func pick(_ name: String) { files[id(of: name)!]!.visible = true }
+    /// Another account: none of the first one's files exist here.
+    func changeAccount() {
+        account = "someone else"
+        files = [Self.folder: File(name: "Pages", mimeType: DriveFile.folderType)]
+    }
+    func forgetPermission(_ name: String) { files[id(of: name)!]!.visible = false }
+    /// The next list shows `name` holding `text`, whatever it holds by then.
+    func listNextAs(_ name: String, _ text: String) {
+        staleList = [["id": id(of: name)!, "name": name, "mimeType": "text/markdown",
+                      "md5Checksum": PageFolder.md5(Data(text.utf8))]]
+    }
+    func setType(_ name: String, _ type: String) { files[id(of: name)!]!.mimeType = type }
     func trashFolder() { files[Self.folder]!.trashed = true }
 
     func id(of name: String) -> String? { files.first { $0.value.name == name }?.key }
@@ -71,6 +87,12 @@ actor FakeDrive {
     // MARK: - Answering
 
     nonisolated var send: HTTPSend { { try await self.answer($0) } }
+
+    private func revision(_ content: Data) -> Revision {
+        count += 1
+        return Revision(id: "rev\(count)", content: content,
+                        time: "2026-12-29T00:00:00.\(String(format: "%05d", count))Z")
+    }
 
     private func nextID(_ kind: String) -> String { count += 1; return "\(kind)\(count)" }
 
@@ -122,6 +144,12 @@ actor FakeDrive {
 
         let query = Dictionary(uniqueKeysWithValues: URLComponents(url: url, resolvingAgainstBaseURL: false)!
             .queryItems!.map { ($0.name, $0.value!) })
+        if url.path == "/drive/v3/about" { return reply(["user": ["permissionId": account]]) }
+        // Google's list can be behind the files themselves.
+        if url.path == "/drive/v3/files", request.httpMethod == "GET", let staleList {
+            self.staleList = nil
+            return reply(["files": staleList])
+        }
         let isUpload = url.path.hasPrefix("/upload")
         let path = url.path.components(separatedBy: "/drive/v3/files").last!.split(separator: "/").map(String.init)
 
@@ -137,7 +165,7 @@ actor FakeDrive {
             let id = metadata["id"] as! String
             guard files[id] == nil else { return reply(["error": ["errors": [["reason": "fileIdInUse"]]]], 409) }
             files[id] = File(name: metadata["name"] as! String, mimeType: metadata["mimeType"] as! String,
-                             parent: (metadata["parents"] as! [String])[0], revisions: [(nextID("rev"), content)])
+                             parent: (metadata["parents"] as! [String])[0], revisions: [revision(content)])
             return reply(["id": id])
         case ("POST", 0):
             let id = nextID("folder")
@@ -150,14 +178,24 @@ actor FakeDrive {
         guard let file = files[path[0]], file.visible else { return missing }
         switch (request.httpMethod!, path.count) {
         case ("PATCH", 1) where isUpload:
-            files[path[0]]!.revisions.append((nextID("rev"), request.httpBody!))
+            files[path[0]]!.revisions.append(revision(request.httpBody!))
             return reply(["id": path[0]])
         case ("GET", 1):
             return query["alt"] == "media" ? reply(file.revisions.last!.content) : reply(describe(path[0]))
         case ("GET", 2):
-            return reply(["revisions": file.revisions.map { ["id": $0.id, "md5Checksum": PageFolder.md5($0.content)] }])
+            return reply(["revisions": file.revisions.map { ["id": $0.id, "md5Checksum": PageFolder.md5($0.content), "modifiedTime": $0.time] }])
         case ("GET", 3):
-            return file.revisions.first { $0.id == path[2] }.map { reply($0.content) } ?? missing
+            guard let revision = file.revisions.first(where: { $0.id == path[2] }) else { return missing }
+            // As Google does: an old revision must be marked before it is read.
+            return revision.kept ? reply(revision.content)
+                : reply(["error": ["errors": [["reason": "fileNotDownloadable"]]]], 403)
+        case ("PATCH", 3):
+            guard let index = file.revisions.firstIndex(where: { $0.id == path[2] }) else { return missing }
+            files[path[0]]!.revisions[index].kept = true
+            return reply(["id": path[2]])
+        case ("PATCH", 1):
+            files[path[0]]!.name = (try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String])["name"]!
+            return reply(["id": path[0]])
         default:
             return reply([:] as [String: String], 400)
         }
