@@ -81,15 +81,10 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     /// `UITextView(frame:textContainer:)`. The page keeps the stack alive:
     /// every link from the view back to the storage is weak.
     @MainActor public func makeTextContainer() -> NSTextContainer {
-        let content = NSTextContentStorage()
-        content.textStorage = textStorage
-        let layout = NSTextLayoutManager()
-        content.addTextLayoutManager(layout)
-        let container = NSTextContainer(size: .zero)
-        container.widthTracksTextView = true
-        layout.textContainer = container
-        contentStorage = content
-        return container
+        let stack = EndlessTextContainer.onNewStack()
+        stack.content.textStorage = textStorage
+        contentStorage = stack.content
+        return stack.container
     }
 
     @MainActor private var contentStorage: NSTextContentStorage?

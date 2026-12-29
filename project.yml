@@ -95,6 +95,8 @@ targets:
     info:
       path: Sources/SteepPhone/App/Info.plist
       properties:
+        # Lets the page glide at the display's full rate, past 60 frames a second.
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleDisplayName: Steep
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
