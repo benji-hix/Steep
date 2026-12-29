@@ -91,4 +91,135 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(view.smartDashesType, .no)
         XCTAssertNotNil(view.textLayoutManager, "the page should stay on TextKit 2")
     }
+
+    // MARK: - Centring
+
+    private var scrollView: PageScrollView { page.scrollView }
+
+    private func layOut() {
+        page.view.setNeedsLayout()
+        scrollView.setNeedsLayout()
+        window.layoutIfNeeded()
+    }
+
+    /// How far down the display the caret's line is, once the page arrives.
+    private func caretFraction() throws -> CGFloat {
+        let caret = try XCTUnwrap(page.textView.caretPlacement())
+        return (caret.line.midY + page.textView.frame.minY - scrollView.target) / scrollView.bounds.height
+    }
+
+    private func write(paragraphs: Int) {
+        let sentence = "The tea steeps slowly while the evening settles over the quiet rooftops. "
+        page.textView.insertText((0..<paragraphs).map { _ in String(repeating: sentence, count: 3) }
+            .joined(separator: "\n"))
+        layOut()
+    }
+
+    func testAnEmptyPageHasItsCaretNearTheMiddle() throws {
+        layOut()
+        XCTAssertEqual(try caretFraction(), 0.45, accuracy: 0.05)
+    }
+
+    func testTheLineBeingWrittenStaysNearTheMiddle() throws {
+        layOut()
+        for _ in 0..<60 {
+            page.textView.insertText("The tea steeps slowly.\n")
+            XCTAssertTrue((0.25...0.75).contains(try caretFraction()))
+        }
+        page.textView.selectedRange = NSRange(location: 0, length: 0)
+        XCTAssertTrue((0.25...0.75).contains(try caretFraction()))
+    }
+
+    func testTextLongerThanTheDisplayIsAllThere() {
+        write(paragraphs: 40)
+        XCTAssertGreaterThan(page.textView.bounds.height, 3 * scrollView.bounds.height)
+        XCTAssertGreaterThan(page.textView.caretRect(for: page.textView.endOfDocument).minY, scrollView.bounds.height)
+    }
+
+    /// Without this every keystroke lays out the whole page.
+    func testOnlyTheVisiblePartOfALongPageIsLaidOut() throws {
+        write(paragraphs: 200)
+        let viewport = try XCTUnwrap(page.textView.textLayoutManager).textViewportLayoutController.viewportBounds
+        XCTAssertLessThanOrEqual(viewport.height, 2 * scrollView.bounds.height + 1)
+        XCTAssertGreaterThan(page.textView.bounds.height, 10 * viewport.height)
+    }
+
+    func testSelectingDoesNotMoveThePage() {
+        write(paragraphs: 40)
+        let place = scrollView.target
+        page.textView.selectedRange = NSRange(location: 200, length: 900)
+        XCTAssertEqual(scrollView.target, place)
+        page.textView.selectAll(nil)
+        XCTAssertEqual(scrollView.target, place)
+    }
+
+    func testADisplayOfAnotherSizeCentresTheCaretAgain() throws {
+        write(paragraphs: 40)
+        let middle = NSRange(location: page.textView.textStorage.length / 2, length: 0)
+        page.textView.selectedRange = middle
+        for size in [CGSize(width: 669, height: 475), CGSize(width: 678, height: 466), CGSize(width: 466, height: 678)] {
+            window.frame.size = size
+            layOut()
+            XCTAssertTrue((0.15...0.85).contains(try caretFraction()), "\(size)")
+            XCTAssertEqual(page.textView.selectedRange, middle)
+        }
+    }
+
+    func testChangingTheSizeKeepsTheLineWhereItWas() throws {
+        write(paragraphs: 40)
+        page.textView.selectedRange = NSRange(location: page.textView.textStorage.length / 2, length: 0)
+        let before = try caretFraction()
+        for _ in 0..<5 { page.makeTextBigger() }
+        page.updatePropertiesIfNeeded()
+        XCTAssertEqual((attribute(.font) as? UIFont)?.pointSize, 23)
+        XCTAssertEqual(try caretFraction(), before, accuracy: 0.05)
+    }
+
+    // MARK: - Keys
+
+    /// Undo groups edits by turn of the event loop, which a test doesn't have.
+    private func endEvent() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+
+    func testKillLineTakesTheRestOfTheParagraphAndItsNewline() {
+        let view = page.textView
+        view.insertText("one two\nthree")
+        endEvent()
+        view.selectedRange = NSRange(location: 4, length: 0)
+        view.killLine()
+        endEvent()
+        XCTAssertEqual(view.text, "one three")
+        XCTAssertEqual(view.selectedRange, NSRange(location: 4, length: 0))
+        view.undoManager?.undo()
+        XCTAssertEqual(view.text, "one two\nthree")
+        view.selectedRange = NSRange(location: 13, length: 0)
+        view.killLine()
+        XCTAssertEqual(view.text, "one two\nthree")
+    }
+
+    /// The delegate is where a file Steep can't save back exactly is protected.
+    func testKillLineAsksTheDelegateFirst() {
+        final class Refusal: NSObject, UITextViewDelegate {
+            func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText: String) -> Bool { false }
+        }
+        page.textView.insertText("one two")
+        page.textView.selectedRange = NSRange(location: 0, length: 0)
+        let refusal = Refusal()
+        page.textView.delegate = refusal
+        page.textView.killLine()
+        XCTAssertEqual(page.textView.text, "one two")
+    }
+
+    func testTextBroughtBackByUndoWearsTheCurrentSize() {
+        page.textView.insertText("one two")
+        endEvent()
+        page.textView.selectAll(nil)
+        page.textView.deleteBackward()
+        endEvent()
+        page.makeTextBigger()
+        page.updatePropertiesIfNeeded()
+        page.textView.undoManager?.undo()
+        page.updatePropertiesIfNeeded()
+        XCTAssertEqual(page.textView.text, "one two")
+        XCTAssertEqual((attribute(.font) as? UIFont)?.pointSize, 19)
+    }
 }

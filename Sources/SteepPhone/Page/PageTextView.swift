@@ -4,9 +4,8 @@ import UIKit
 /// The page. It puts down exactly what is typed: nothing corrected, suggested
 /// or marked, as on the Mac.
 final class PageTextView: UITextView {
-    init() {
-        // A nil container gives UITextView its own TextKit 2 stack.
-        super.init(frame: .zero, textContainer: nil)
+    init(container: NSTextContainer = EndlessTextContainer.onNewStack().container) {
+        super.init(frame: .zero, textContainer: container)
         autocorrectionType = .no
         spellCheckingType = .no
         autocapitalizationType = .none
@@ -18,12 +17,101 @@ final class PageTextView: UITextView {
         writingToolsBehavior = .none
 
         backgroundColor = .clear
-        showsVerticalScrollIndicator = false
-        showsHorizontalScrollIndicator = false
-        alwaysBounceVertical = true
+        // PageScrollView moves the page.
+        isScrollEnabled = false
         textContainer.lineFragmentPadding = 0
-        textContainerInset = UIEdgeInsets(top: 48, left: 0, bottom: 48, right: 0)
+        textContainerInset = .zero
     }
+
+    // MARK: - Geometry for PageScrollView
+
+    /// The caret's line and paragraph, in this view's coordinates.
+    struct CaretPlacement {
+        /// The whole line box, spacing included.
+        var line: CGRect
+        var paragraphMidY: CGFloat
+        /// Characters before the paragraph, which tells one from another.
+        var paragraphStart: Int
+    }
+
+    func caretPlacement() -> CaretPlacement? {
+        guard let layout = textLayoutManager, let content = layout.textContentManager,
+              let caret = content.location(layout.documentRange.location, offsetBy: selectedRange.location)
+        else { return nil }
+        // Layout is lazy, and after an edit the paragraph's old geometry is
+        // still there until the whole of it is laid out again.
+        layout.ensureLayout(for: NSTextRange(location: caret))
+        if let paragraph = fragment(atOrBefore: caret, in: layout)?.textElement?.elementRange {
+            layout.ensureLayout(for: paragraph)
+        }
+        guard let fragment = fragment(atOrBefore: caret, in: layout),
+              let paragraph = fragment.textElement?.elementRange else { return emptyPagePlacement }
+        var line: CGRect?
+        layout.enumerateTextSegments(
+            in: NSTextRange(location: caret), type: .selection, options: .rangeNotRequired
+        ) { _, frame, _, _ in
+            line = frame
+            return false
+        }
+        guard let line else { return nil }
+        return CaretPlacement(
+            line: line, paragraphMidY: fragment.layoutFragmentFrame.midY,
+            paragraphStart: content.offset(from: layout.documentRange.location, to: paragraph.location)
+        )
+    }
+
+    /// There is no paragraph to measure until something is typed.
+    private var emptyPagePlacement: CaretPlacement {
+        let line = caretRect(for: beginningOfDocument)
+        return CaretPlacement(line: line, paragraphMidY: line.midY, paragraphStart: 0)
+    }
+
+    /// At the end of the text, where the caret is while writing, there is no
+    /// fragment: step back to the last one.
+    private func fragment(atOrBefore location: any NSTextLocation, in layout: NSTextLayoutManager)
+        -> NSTextLayoutFragment? {
+        layout.textLayoutFragment(for: location)
+            ?? layout.location(location, offsetBy: -1).flatMap { layout.textLayoutFragment(for: $0) }
+    }
+
+    /// Never less than a line, so an empty page still has a caret. An estimate
+    /// for the parts of a long page that have not been on screen.
+    var textHeight: CGFloat {
+        guard let layout = textLayoutManager else { return 0 }
+        layout.ensureLayout(for: NSTextRange(location: layout.documentRange.endLocation))
+        return max(
+            layout.usageBoundsForTextContainer.maxY, caretRect(for: beginningOfDocument).maxY
+        ).rounded(.up)
+    }
+
+    func layOutVisibleText() {
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
+    /// Only what is on the display, and half a display around it, is laid out
+    /// and drawn. This view is as tall as its text, so without this every
+    /// keystroke lays out the whole page: 0.4 s in 60,000 words.
+    override func viewportBounds(for controller: NSTextViewportLayoutController) -> CGRect {
+        let whole = super.viewportBounds(for: controller)
+        guard let scrollView = superview as? PageScrollView else { return whole }
+        let visible = convert(scrollView.bounds, from: scrollView).insetBy(dx: 0, dy: -scrollView.bounds.height / 2)
+        let part = whole.intersection(visible)
+        return part.isNull ? CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: 1) : part
+    }
+
+    /// Text can change without the scroll view hearing of it.
+    override func textViewportLayoutControllerDidLayout(_ controller: NSTextViewportLayoutController) {
+        super.textViewportLayoutControllerDidLayout(controller)
+        if textHeight != bounds.height { superview?.setNeedsLayout() }
+    }
+
+    /// A touch on the blank paper around the text belongs to the page too.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard let superview else { return super.point(inside: point, with: event) }
+        return superview.bounds.contains(convert(point, to: superview))
+    }
+
+    // MARK: - Caret
 
     /// The line spacing sits above the glyphs, and the system's caret fills it
     /// too. Keep the caret the height of the letters.
@@ -33,6 +121,32 @@ final class PageTextView: UITextView {
         rect.origin.y = rect.maxY - font.lineHeight
         rect.size.height = font.lineHeight
         return rect
+    }
+
+    // MARK: - Keys
+
+    /// The Mac's other delete keys are iOS's own too. Its ⌃K leaves the newline
+    /// behind, and the Mac's takes it.
+    override var keyCommands: [UIKeyCommand]? {
+        let kill = UIKeyCommand(input: "k", modifierFlags: .control, action: #selector(killLine))
+        kill.wantsPriorityOverSystemBehavior = true
+        return (super.keyCommands ?? []) + [kill]
+    }
+
+    /// Deletes the rest of the paragraph.
+    @objc func killLine() {
+        // Unfinished input, such as Japanese, owns its keys until it is done.
+        guard markedTextRange == nil else { return }
+        let caret = selectedRange.location
+        let paragraph = textStorage.mutableString.lineRange(for: NSRange(location: caret, length: 0))
+        let range = NSRange(location: caret, length: NSMaxRange(paragraph) - caret)
+        // UIKit asks the delegate about its own edits, but not about this one.
+        guard range.length > 0,
+              delegate?.textView?(self, shouldChangeTextIn: range, replacementText: "") ?? true,
+              let start = position(from: beginningOfDocument, offset: range.location),
+              let end = position(from: start, offset: range.length),
+              let rest = textRange(from: start, to: end) else { return }
+        replace(rest, withText: "")
     }
 
     @available(*, unavailable)

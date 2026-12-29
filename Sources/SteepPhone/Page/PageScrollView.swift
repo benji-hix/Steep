@@ -1,0 +1,240 @@
+import SteepCore
+import UIKit
+
+/// Moves the page so the line being written stays near the middle, as on the
+/// Mac. The text view sits inside and never scrolls itself: half a display of
+/// blank space inside a UITextView makes the page jump while text is selected.
+///
+/// Only `recenter` decides where the page goes. The other movers are the
+/// writer's finger and, while text is selected, UIKit following its far end.
+final class PageScrollView: UIScrollView {
+    let textView: PageTextView
+
+    /// The Scroll Speed setting.
+    var speed = 1.0
+
+    /// Where the page is or is going. Tests read this, not the animation.
+    private(set) var target: CGFloat = 0
+
+    private var centredParagraph: Int?
+    private var laidOutSize = CGSize.zero
+    private let touches = TouchWatcher()
+    private var recentresAfterTouch = false
+
+    private struct Glide {
+        let start: CGFloat
+        let startTime: CFTimeInterval
+        let caret: NSRange
+        /// Where the caret's line should end up, below the top of the display.
+        let caretOffset: CGFloat?
+        let correctionsLeft: Int
+    }
+    private var glide: Glide?
+    private var displayLink: CADisplayLink?
+
+    init(textView: PageTextView) {
+        self.textView = textView
+        super.init(frame: .zero)
+        contentInsetAdjustmentBehavior = .never
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = true
+        scrollsToTop = false
+        addSubview(textView)
+        touches.onEnd = { [weak self] in self?.touchEnded() }
+        addGestureRecognizer(touches)
+        panGestureRecognizer.addTarget(self, action: #selector(dragged))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// How wide the text may be; the rest of the width is margin.
+    var columnWidth: CGFloat = 0 {
+        didSet { if columnWidth != oldValue { setNeedsLayout() } }
+    }
+
+    // MARK: - Layout
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let resized = laidOutSize != CGSize(width: columnWidth, height: bounds.height)
+        laidOutSize = CGSize(width: columnWidth, height: bounds.height)
+        // The visible part of the text is what gets drawn, and it moves with the page.
+        textView.layOutVisibleText()
+        fitText()
+        if resized {
+            centredParagraph = nil
+            recentre(animated: false)
+        }
+    }
+
+    /// Half a display of paper above and below the text, so that its first and
+    /// last lines can reach the middle.
+    private func fitText() {
+        let blank = (bounds.height / 2).rounded()
+        let frame = CGRect(
+            x: ((bounds.width - columnWidth) / 2).rounded(), y: blank,
+            width: columnWidth, height: textView.textHeight
+        )
+        if textView.frame != frame { textView.frame = frame }
+        let size = CGSize(width: bounds.width, height: frame.height + 2 * blank)
+        if contentSize != size { contentSize = size }
+    }
+
+    // MARK: - Centring
+
+    /// UIKit asks for this after every edit and caret move. It would scroll just
+    /// far enough to show the caret, which is not where the page should go.
+    override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+        guard textView.selectedRange.length > 0 else { return }
+        super.scrollRectToVisible(rect, animated: animated)
+    }
+
+    /// Call when the caret has moved.
+    func caretMoved() {
+        guard touches.isTouching else { return recentre(animated: true) }
+        // Under a finger the page keeps still, or a caret or selection being
+        // dragged would run away from it.
+        stop()
+        recentresAfterTouch = true
+    }
+
+    private func touchEnded() {
+        guard recentresAfterTouch else { return }
+        recentresAfterTouch = false
+        recentre(animated: true)
+    }
+
+    /// Puts the caret's paragraph in its place by the Mac's rule. Selecting text
+    /// doesn't move the page, but a display of another size always settles it.
+    private func recentre(animated: Bool) {
+        if animated, textView.selectedRange.length > 0 { return }
+        guard bounds.height > 0, let caret = textView.caretPlacement() else { return }
+        fitText()
+        let blank = textView.frame.minY
+        let wanted = TypewriterScroll.target(for: TypewriterScroll.Input(
+            caretMinY: caret.line.minY + blank,
+            caretMaxY: caret.line.maxY + blank,
+            paragraphMidY: caret.paragraphMidY + blank,
+            paragraphOffset: caret.paragraphStart,
+            anchoredParagraphOffset: centredParagraph,
+            viewportY: glide == nil ? contentOffset.y : target,
+            viewportHeight: bounds.height
+        ))
+        centredParagraph = caret.paragraphStart
+        guard let wanted else { return }
+        scroll(to: wanted, animated: animated, correctionsLeft: 3)
+    }
+
+    /// Changes how the text looks while the line being written stays where the
+    /// eye left it.
+    func holdingCaret(_ change: () -> Void) {
+        let before = glide == nil ? contentOffset.y : target
+        let offset = caretMidY().map { $0 - before }
+        change()
+        fitText()
+        guard let offset, (0...bounds.height).contains(offset), let caretY = caretMidY() else { return }
+        scroll(to: caretY - offset, animated: false, correctionsLeft: 3)
+    }
+
+    private func caretMidY() -> CGFloat? {
+        guard laidOutSize != .zero else { return nil }
+        return textView.caretPlacement().map { $0.line.midY + textView.frame.minY }
+    }
+
+    private func scroll(to wanted: CGFloat, animated: Bool, correctionsLeft: Int) {
+        let place = min(max(0, wanted.rounded()), max(0, contentSize.height - bounds.height))
+        let inFlight = glide == nil ? nil : target
+        guard TypewriterScroll.needsScroll(to: place, viewportY: contentOffset.y, inFlightTarget: inFlight) else {
+            return
+        }
+        stop()
+        target = place
+        glide = Glide(
+            start: contentOffset.y, startTime: CACurrentMediaTime(), caret: textView.selectedRange,
+            caretOffset: caretMidY().map { $0 - place }, correctionsLeft: correctionsLeft
+        )
+        guard animated, window != nil else { return arrive() }
+        let link = CADisplayLink(target: self, selector: #selector(step))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    /// The page is moved frame by frame, not by a UIView animation, which would
+    /// jump the text view to the end at once and leave the way there undrawn.
+    @objc private func step(_ link: CADisplayLink) {
+        guard let glide else { return stop() }
+        let progress = ScrollPace.progress(
+            elapsed: link.targetTimestamp - glide.startTime, distance: abs(target - glide.start), speed: speed
+        )
+        guard progress < 1 else { return arrive() }
+        contentOffset.y = glide.start + (target - glide.start) * progress
+    }
+
+    /// TextKit only estimates the height of text it has not laid out, so a jump
+    /// deep into a long page aims at a guess. Look again on arrival. Small
+    /// differences are left alone, so ordinary typing never scrolls twice.
+    private func arrive() {
+        guard let glide else { return }
+        let place = target
+        let animated = displayLink != nil
+        stop()
+        contentOffset.y = place
+        target = place
+        textView.layOutVisibleText()
+        fitText()
+        guard glide.correctionsLeft > 0, glide.caret == textView.selectedRange,
+              let intended = glide.caretOffset, let caretY = caretMidY(),
+              abs(caretY - place - intended) > bounds.height * 0.1 else { return }
+        scroll(to: caretY - intended, animated: animated, correctionsLeft: glide.correctionsLeft - 1)
+    }
+
+    /// Leaves the page where it is, coasting included.
+    private func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+        glide = nil
+        if isDecelerating { setContentOffset(contentOffset, animated: false) }
+        target = contentOffset.y
+    }
+
+    /// The writer's hand wins over a page that is still settling.
+    @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+        if pan.state == .began { stop() }
+    }
+}
+
+/// Knows whether a finger is on the page, whatever else the finger is doing.
+private final class TouchWatcher: UIGestureRecognizer {
+    private(set) var isTouching = false
+    var onEnd: (() -> Void)?
+    private var fingers = 0
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { fingers += touches.count; isTouching = true }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+    override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+    private func lift(_ touches: Set<UITouch>) {
+        fingers -= touches.count
+        if fingers <= 0 { state = .failed }
+    }
+
+    /// Also called when the system takes the touches away.
+    override func reset() {
+        super.reset()
+        fingers = 0
+        guard isTouching else { return }
+        isTouching = false
+        onEnd?()
+    }
+}
