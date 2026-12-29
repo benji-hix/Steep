@@ -70,7 +70,7 @@ final class PageViewController: UIViewController {
         )
         textView.tintColor = themeStore.displayedCursorColor
         scrollView.speed = preferences.scrollSpeed
-        scrollView.holdingCaret {
+        scrollView.holdingPlace {
             style.restyleStale(in: textView.textStorage)
             textView.typingAttributes = style.restyled(textView.typingAttributes)
         }

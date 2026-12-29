@@ -219,6 +219,31 @@ final class PageTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(scrollView.contentOffset.y, 0)
     }
 
+    func testSelectingEverythingOnAnOverscrolledPageBringsItBack() {
+        write(paragraphs: 40)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        scrollView.contentOffset.y = -40
+        page.textView.selectAll(nil)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(scrollView.contentOffset.y, 0)
+    }
+
+    func testChangingTheSizeAwayFromTheCaretKeepsTheLineBeingRead() throws {
+        writeAnUnevenPage()
+        let textView = page.textView
+        scrollView.contentOffset.y = scrollView.contentSize.height / 4
+        layOut()
+        let middle = { self.scrollView.contentOffset.y + self.scrollView.bounds.height / 2 - textView.frame.minY }
+        for everything in [false, true] {
+            if everything { textView.selectAll(nil) }
+            let read = textView.offset(atHeight: middle())
+            page.makeTextBigger()
+            layOut()
+            let line = try XCTUnwrap(textView.caretPlacement(at: read)).line
+            XCTAssertEqual(line.midY, middle(), accuracy: 60)
+        }
+    }
+
     func testKillLineLeavesUnfinishedInputItsKeys() {
         let hasKillLine = { self.page.textView.keyCommands?.contains { $0.input == "k" } ?? false }
         XCTAssertTrue(hasKillLine())
@@ -325,8 +350,10 @@ final class PageTests: XCTestCase {
         let line = try caret(4)
         textView.selectedRange = NSRange(location: 4, length: 3)
         let end = CGPoint(x: try caret(7).midX, y: line.maxY + 6)
-        XCTAssertTrue(textView.isNearerTheEnd(of: textView.selectedRange, end))
-        XCTAssertFalse(textView.isNearerTheEnd(of: textView.selectedRange, CGPoint(x: line.midX, y: line.minY - 6)))
+        let start = CGPoint(x: line.midX, y: line.minY - 6)
+        XCTAssertEqual(textView.fixedEnd(whenGrabbedAt: end, within: 40), 4)
+        XCTAssertEqual(textView.fixedEnd(whenGrabbedAt: start, within: 40), 7)
+        XCTAssertNil(textView.fixedEnd(whenGrabbedAt: CGPoint(x: end.x, y: end.y + 60), within: 40))
 
         let far = try caret(300)
         textView.select(from: 4, to: CGPoint(x: far.midX, y: far.midY))

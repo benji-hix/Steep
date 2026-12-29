@@ -44,9 +44,11 @@ final class PageTextView: UITextView {
         var paragraphStart: Int
     }
 
-    func caretPlacement() -> CaretPlacement? {
+    func caretPlacement() -> CaretPlacement? { caretPlacement(at: selectedRange.location) }
+
+    func caretPlacement(at offset: Int) -> CaretPlacement? {
         guard let layout = textLayoutManager, let content = layout.textContentManager,
-              let caret = content.location(layout.documentRange.location, offsetBy: selectedRange.location)
+              let caret = content.location(layout.documentRange.location, offsetBy: offset)
         else { return nil }
         // Layout is lazy, and after an edit the paragraph's old geometry is
         // still there until the whole of it is laid out again.
@@ -79,12 +81,23 @@ final class PageTextView: UITextView {
 
     // MARK: - Selecting past the edge of the display
 
-    func isNearerTheEnd(of range: NSRange, _ point: CGPoint) -> Bool {
-        guard let start = position(from: beginningOfDocument, offset: range.location),
-              let end = position(from: start, offset: range.length) else { return true }
-        // Where the handles' knobs are: above the start and below the end.
+    /// The end of the selection that stays put when the handle at `point` is
+    /// dragged. Nil when neither handle is that close.
+    func fixedEnd(whenGrabbedAt point: CGPoint, within reach: CGFloat) -> Int? {
+        let range = selectedRange
+        guard range.length > 0,
+              let start = position(from: beginningOfDocument, offset: range.location),
+              let end = position(from: start, offset: range.length) else { return nil }
+        // The knobs are above the start and below the end.
         let first = caretRect(for: start), last = caretRect(for: end)
-        return hypot(last.midX - point.x, last.maxY - point.y) <= hypot(first.midX - point.x, first.minY - point.y)
+        let toStart = hypot(first.midX - point.x, first.minY - point.y)
+        let toEnd = hypot(last.midX - point.x, last.maxY - point.y)
+        guard min(toStart, toEnd) <= reach else { return nil }
+        return toEnd <= toStart ? range.location : NSMaxRange(range)
+    }
+
+    func offset(atHeight y: CGFloat) -> Int {
+        closestPosition(to: CGPoint(x: 0, y: y)).map { offset(from: beginningOfDocument, to: $0) } ?? 0
     }
 
     func select(from anchor: Int, to point: CGPoint) {

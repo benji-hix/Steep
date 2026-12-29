@@ -43,6 +43,9 @@ final class PageScrollView: UIScrollView {
     private var edgeLink: CADisplayLink?
     /// The end of the selection that stays put while the other is dragged.
     private var edgeAnchor = 0
+    /// The same, when this touch came down on one of the selection's handles.
+    private var handleAnchor: Int?
+    private var selectedByTouch = false
 
     init(textView: PageTextView) {
         self.textView = textView
@@ -135,34 +138,30 @@ final class PageScrollView: UIScrollView {
         // dragged would run away from it.
         stop()
         recentresAfterTouch = true
+        if touches.isTouching, textView.selectedRange.length > 0 { selectedByTouch = true }
     }
 
     private func touchBegan() {
         if glide != nil { recentresAfterTouch = true }
-        edgeAnchor = farEnd()
-        stop()
+        selectedByTouch = false
+        handleAnchor = textView.fixedEnd(whenGrabbedAt: touches.location(in: textView), within: 40)
+        // UIKit stops a coasting page under a finger, and finishes a bounce after.
+        stopGlide()
     }
 
     private func touchMoved() {
         guard edgeLink == nil, edgeSpeed != 0 else { return }
-        // The selection this finger is dragging may have been made by it.
-        let selection = textView.selectedRange
-        if ![selection.location, NSMaxRange(selection)].contains(edgeAnchor) { edgeAnchor = farEnd() }
+        edgeAnchor = handleAnchor
+            ?? textView.fixedEnd(whenGrabbedAt: touches.location(in: textView), within: .infinity) ?? 0
         let link = CADisplayLink(target: self, selector: #selector(scrollAtEdge))
         link.add(to: .main, forMode: .common)
         edgeLink = link
     }
 
-    private func farEnd() -> Int {
-        let selection = textView.selectedRange
-        return textView.isNearerTheEnd(of: selection, touches.location(in: textView))
-            ? selection.location : NSMaxRange(selection)
-    }
-
     /// Zero unless a finger is dragging a selection at the edge of the display.
     private var edgeSpeed: CGFloat {
         let panning = panGestureRecognizer.state == .began || panGestureRecognizer.state == .changed
-        guard touches.isDragging, !panning, textView.selectedRange.length > 0 else { return 0 }
+        guard touches.isDragging, !panning, handleAnchor != nil || selectedByTouch, textView.selectedRange.length > 0 else { return 0 }
         return EdgeScroll.speed(
             fingerY: touches.location(in: self).y - bounds.minY, viewportHeight: bounds.height
         )
@@ -207,7 +206,15 @@ final class PageScrollView: UIScrollView {
     /// Puts the caret's paragraph in its place by the Mac's rule. Selecting text
     /// doesn't move the page, but a display of another width always settles it.
     private func recentre(animated: Bool) {
-        if animated, textView.selectedRange.length > 0 { return }
+        if animated, textView.selectedRange.length > 0 {
+            // Selecting may have stopped it while it bounced back from its edge.
+            let place = withinPage(contentOffset.y)
+            if place != contentOffset.y {
+                target = place
+                setContentOffset(CGPoint(x: 0, y: place), animated: true)
+            }
+            return
+        }
         guard bounds.height > 0 else { return }
         // Writing wins over a page that is still coasting.
         if animated, isDecelerating { stop() }
@@ -257,25 +264,35 @@ final class PageScrollView: UIScrollView {
     }
 
     /// Changes how the text looks while the line being written stays where the
-    /// eye left it.
-    func holdingCaret(_ change: () -> Void) {
+    /// eye left it, or the line being read when the caret is off the display.
+    func holdingPlace(_ change: () -> Void) {
         let before = glide == nil ? contentOffset.y : target
-        let offset = caretMidY().map { $0 - before }
+        let display = before...(before + bounds.height)
+        let caret = textView.selectedRange.location
+        let holdsCaret = midY(of: caret).map(display.contains) ?? false
+        let held = holdsCaret ? caret : textView.offset(atHeight: before + bounds.height / 2 - textView.frame.minY)
+        let offset = midY(of: held).map { $0 - before }
         change()
         fitText()
         rememberParagraph()
-        guard let offset, (0...bounds.height).contains(offset), let caretY = caretMidY() else { return }
+        guard let offset, let heldY = midY(of: held) else { return }
         fitText()
-        scroll(to: caretY - offset, caretY: caretY, animated: false, correctionsLeft: 3)
+        if holdsCaret {
+            scroll(to: heldY - offset, caretY: heldY, animated: false, correctionsLeft: 3)
+        } else {
+            stop()
+            contentOffset.y = withinPage((heldY - offset).rounded())
+            target = contentOffset.y
+        }
     }
 
     private func withinPage(_ y: CGFloat) -> CGFloat {
         min(max(0, y), max(0, contentSize.height - bounds.height))
     }
 
-    private func caretMidY() -> CGFloat? {
+    private func midY(of offset: Int) -> CGFloat? {
         guard laidOutSize != .zero else { return nil }
-        return textView.caretPlacement().map { $0.line.midY + textView.frame.minY }
+        return textView.caretPlacement(at: offset).map { $0.line.midY + textView.frame.minY }
     }
 
     private func scroll(to wanted: CGFloat, caretY: CGFloat, animated: Bool, correctionsLeft: Int) {
@@ -322,24 +339,28 @@ final class PageScrollView: UIScrollView {
         fitText()
         rememberParagraph()
         guard glide.correctionsLeft > 0, glide.caret == textView.selectedRange,
-              let caretY = caretMidY(),
+              let caretY = midY(of: glide.caret.location),
               abs(caretY - place - glide.caretOffset) > bounds.height * 0.1 else { return }
         scroll(to: caretY - glide.caretOffset, caretY: caretY, animated: animated, correctionsLeft: glide.correctionsLeft - 1)
     }
 
     /// Leaves the page where it is, coasting included.
     private func stop() {
+        if isDecelerating { setContentOffset(contentOffset, animated: false) }
+        stopGlide()
+    }
+
+    private func stopGlide() {
         displayLink?.invalidate()
         displayLink = nil
         glide = nil
-        if isDecelerating { setContentOffset(contentOffset, animated: false) }
         target = contentOffset.y
     }
 
     /// The writer's hand wins over a page that is still settling.
     @objc private func dragged(_ pan: UIPanGestureRecognizer) {
         guard pan.state == .began else { return }
-        stop()
+        stopGlide()
         recentresAfterTouch = false
     }
 }
