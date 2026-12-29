@@ -80,7 +80,7 @@ Typewriter centring depends on `textContainerInset.height` being **half the curr
 
 ### Google Drive sync (`Packages/SteepDrive`)
 
-For the iPhone app; the Mac app does not use it, and opens the same files through Google's own Drive app. It is a separate Swift package with no third-party code and no knowledge of documents: it keeps one flat folder of pages in step with one Drive folder, as bytes. Not connected to an app yet.
+For the iPhone app; the Mac app does not use it, and opens the same files through Google's own Drive app. It is a separate Swift package with no third-party code and no knowledge of documents: it keeps one flat folder of pages in step with one Drive folder, as bytes.
 
 - **Permission** is `drive.file`: Steep reaches the files it made and the ones picked in Google's picker, which is part of the sign-in page (`GoogleSignIn`). A page started on the Mac must be picked once. The sign-in is kept in the Keychain (`TokenStore`).
 - **What to do with a page** is decided by `SyncStep`, a pure function of three MD5s: here, in Drive, and what both held after the last sync.
@@ -90,7 +90,9 @@ For the iPhone app; the Mac app does not use it, and opens the same files throug
 - **Any step can be cut off.** What is about to be sent goes in the ledger first, and new files get their ID in advance, so a lost answer causes neither a false conflict nor a second file. `testCutOffAnywhereNothingIsLost` cuts the connection at every request in turn.
 - **Every local write is coordinated**, with `.forMerging`. `.forReplacing` does not ask an open document to save first, and its unsaved typing would be lost.
 
-Tests run without the app: `swift test --package-path Packages/SteepDrive`. `FakeDrive` stands in for Google at the level of web requests.
+- **In the app**, `DriveConnection` decides when: every 20 seconds while Steep is on screen, and once more, after a save, when it leaves. Settings (⌘,) holds sign-in, the folder and what went wrong, and is the only place sync is ever mentioned. With no `clientID`, sync is off and Settings says so.
+
+Tests run without the app: `swift test --package-path Packages/SteepDrive`. `DriveAndOpenPageTests`, in the iPhone app's tests, runs sync against a page that is open. `FakeDrive` stands in for Google at the level of web requests.
 
 ### Data flow for text
 

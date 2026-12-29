@@ -14,6 +14,7 @@
 		163B80FB6674B237E355D6A9 /* SteepPages in Frameworks */ = {isa = PBXBuildFile; productRef = F42A0F2A746E194D42E7E370 /* SteepPages */; };
 		1B71F4D1CD9B559404B18B28 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4257C4D5FBA9F2B8E972ED62 /* SceneDelegate.swift */; };
 		263AD387FCED9071F929818D /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E628173ADB6F72E16FD2A0C2 /* AppIcon.icon */; };
+		313D4619B9D89BAD59070B80 /* FakeDrive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F5E3A54A6DB97946EEFA6B /* FakeDrive.swift */; };
 		323679B9FBA0812F915F23B2 /* SettingsMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4F6ACA0AA5E548F0DBFA56 /* SettingsMigration.swift */; };
 		3295112FAA9CD98342E09A3C /* CanvasUIState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43BE97510C60E4F0D43DF32 /* CanvasUIState.swift */; };
 		36D35C439345C4DC618D0914 /* FormatMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948C963741C7AD86867ADAC0 /* FormatMenuTests.swift */; };
@@ -43,9 +44,12 @@
 		96E2C08CD8B43CF142FC103B /* ShortcutBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3389D4B6B19ED2B7E22D7962 /* ShortcutBinding.swift */; };
 		9AED14844FF1346FC4964692 /* ShortcutOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9E4111FD251AB299144579 /* ShortcutOverlayView.swift */; };
 		9C8FE00F598A2BD9277EA34D /* SettingsMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26362BF2C517C1199AC08048 /* SettingsMigrationTests.swift */; };
+		A991D093632A2530277A5266 /* SteepDrive in Frameworks */ = {isa = PBXBuildFile; productRef = 24E975D6B715C8586CAD150E /* SteepDrive */; };
 		B53BF1E12F4B782BE26C83FF /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CC6713DFB189C1FE941B6CF /* AppDelegate.swift */; };
 		BD29D62E84C8DFBCECB6AF7E /* ZenTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0637AD40DB6AA419740E5737 /* ZenTextView.swift */; };
 		BFEE155EA59C86756C5758A6 /* ZenTextViewCaretBaselineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66312858000CA89A44B26447 /* ZenTextViewCaretBaselineTests.swift */; };
+		C047F30870873448B2B2E4B7 /* DriveConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDED4CDC7E03D18EB19B41B /* DriveConnection.swift */; };
+		D4FBE2C174A962C560BA8AE4 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF9D94D8C3A12D67E62781B4 /* SettingsView.swift */; };
 		D66620E39B0085F9F8A0A0F8 /* ZenTextViewRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5959743107400DC1BFFC7076 /* ZenTextViewRepresentable.swift */; };
 		D6839904A209A997F4AF19B1 /* KeybindingStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E612FA1A90E65BA98ADD956A /* KeybindingStoreTests.swift */; };
 		D6AF4735B371FFCDD16F40B1 /* SteepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF0E889EF36BF32BDA51338F /* SteepTests.swift */; };
@@ -57,6 +61,7 @@
 		E3291869A0AA03549C116C67 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 00AF73C3A5AEFEAE0A0ACC15 /* MainMenu.xib */; };
 		E6C2D25F772D0774B020D59C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5CC11AC948D07B50C87B080 /* AppDelegate.swift */; };
 		E773FA917904903FA29B2A51 /* CommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4794D4B15D8DA14817A96C8D /* CommandPaletteView.swift */; };
+		E994C34571C560D47170E603 /* DriveAndOpenPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E10129C5B64117A94ABECF /* DriveAndOpenPageTests.swift */; };
 		EC011E91B7BAE13DBA0463E9 /* ZenTextViewKeyDownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B41C34FDB577622AEDC8C87 /* ZenTextViewKeyDownTests.swift */; };
 		F47983CF01D5F6981BBB683E /* PlainTextConversionGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA71C3411CB0547100B512EB /* PlainTextConversionGate.swift */; };
 /* End PBXBuildFile section */
@@ -80,6 +85,7 @@
 
 /* Begin PBXFileReference section */
 		00AF73C3A5AEFEAE0A0ACC15 /* MainMenu.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = MainMenu.xib; sourceTree = "<group>"; };
+		01F5E3A54A6DB97946EEFA6B /* FakeDrive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeDrive.swift; sourceTree = "<group>"; };
 		0637AD40DB6AA419740E5737 /* ZenTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenTextView.swift; sourceTree = "<group>"; };
 		1A9E4111FD251AB299144579 /* ShortcutOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutOverlayView.swift; sourceTree = "<group>"; };
 		1D2D8957D4CD1E789226D0CA /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
@@ -101,6 +107,7 @@
 		59993713BB30B1F93EEA3468 /* CanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasView.swift; sourceTree = "<group>"; };
 		5BC274D838D6FD535E4BB55B /* PageViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageViewController.swift; sourceTree = "<group>"; };
 		5FBAAC62D4A909299344DFB8 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		64E10129C5B64117A94ABECF /* DriveAndOpenPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveAndOpenPageTests.swift; sourceTree = "<group>"; };
 		66312858000CA89A44B26447 /* ZenTextViewCaretBaselineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenTextViewCaretBaselineTests.swift; sourceTree = "<group>"; };
 		717D2A685FEB379AC2943B4E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		75540D5F3A47425EA73E8E0E /* SteepPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SteepPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,6 +116,7 @@
 		7FC8AFDA82848E03F424582F /* SteepCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SteepCore; path = Packages/SteepCore; sourceTree = SOURCE_ROOT; };
 		842907EB43A19EF59F865060 /* PageTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTextView.swift; sourceTree = "<group>"; };
 		8B57982900E6E8B46BDE13FB /* KeybindingAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeybindingAction.swift; sourceTree = "<group>"; };
+		8C08347D30BC74F126103B67 /* SteepDrive */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SteepDrive; path = Packages/SteepDrive; sourceTree = SOURCE_ROOT; };
 		8E369D18818B541A2DB64CC6 /* SteepPhoneTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SteepPhoneTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8E7B475F8AA656FA8C3DC5E1 /* FullscreenPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullscreenPresentation.swift; sourceTree = "<group>"; };
 		948C963741C7AD86867ADAC0 /* FormatMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatMenuTests.swift; sourceTree = "<group>"; };
@@ -125,8 +133,10 @@
 		CE01F6FD7A50DDF99001BAE4 /* SteepPages */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SteepPages; path = Packages/SteepPages; sourceTree = SOURCE_ROOT; };
 		CE55406490388A5137B230C4 /* TypewriterRecenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypewriterRecenterTests.swift; sourceTree = "<group>"; };
 		CF0E889EF36BF32BDA51338F /* SteepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteepTests.swift; sourceTree = "<group>"; };
+		CF9D94D8C3A12D67E62781B4 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		D43BE97510C60E4F0D43DF32 /* CanvasUIState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasUIState.swift; sourceTree = "<group>"; };
 		DCD850F8FD6B5ABE336140D5 /* SteepDocumentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteepDocumentController.swift; sourceTree = "<group>"; };
+		DDDED4CDC7E03D18EB19B41B /* DriveConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveConnection.swift; sourceTree = "<group>"; };
 		E1B32E97D28B52E70A7234C0 /* ZenTextViewSetUpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenTextViewSetUpTests.swift; sourceTree = "<group>"; };
 		E24FE6D9D720B1D4386448FE /* MenuShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuShortcut.swift; sourceTree = "<group>"; };
 		E46D13F191A715B3F2998624 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -153,6 +163,7 @@
 			files = (
 				482A6E752A6CA0251327B9C4 /* SteepCore in Frameworks */,
 				163B80FB6674B237E355D6A9 /* SteepPages in Frameworks */,
+				A991D093632A2530277A5266 /* SteepDrive in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -192,6 +203,14 @@
 			path = Steep;
 			sourceTree = "<group>";
 		};
+		1E7E5F3A3414F1F2128804ED /* SteepDrive */ = {
+			isa = PBXGroup;
+			children = (
+				C9B7DACF2B20B84D7A550CC7 /* Tests */,
+			);
+			path = SteepDrive;
+			sourceTree = "<group>";
+		};
 		2D7794454FA5DF00BF5E9795 /* Keybindings */ = {
 			isa = PBXGroup;
 			children = (
@@ -206,6 +225,7 @@
 		37F9B88FA33DD2B1A71A49D6 /* SteepPhoneTests */ = {
 			isa = PBXGroup;
 			children = (
+				64E10129C5B64117A94ABECF /* DriveAndOpenPageTests.swift */,
 				BD68854152C3AE6510462584 /* PageTests.swift */,
 			);
 			path = SteepPhoneTests;
@@ -236,6 +256,22 @@
 				2E4F6ACA0AA5E548F0DBFA56 /* SettingsMigration.swift */,
 			);
 			path = Preferences;
+			sourceTree = "<group>";
+		};
+		6DF5729AE95658FFD9B4F48D /* Drive */ = {
+			isa = PBXGroup;
+			children = (
+				DDDED4CDC7E03D18EB19B41B /* DriveConnection.swift */,
+			);
+			path = Drive;
+			sourceTree = "<group>";
+		};
+		7745B2C7BC17E7B1FCE9B005 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				CF9D94D8C3A12D67E62781B4 /* SettingsView.swift */,
+			);
+			path = Settings;
 			sourceTree = "<group>";
 		};
 		84AC88E7928E50C041DEF48D /* Sources */ = {
@@ -322,7 +358,9 @@
 			isa = PBXGroup;
 			children = (
 				7FC8AFDA82848E03F424582F /* SteepCore */,
+				8C08347D30BC74F126103B67 /* SteepDrive */,
 				CE01F6FD7A50DDF99001BAE4 /* SteepPages */,
+				1E7E5F3A3414F1F2128804ED /* SteepDrive */,
 			);
 			path = Packages;
 			sourceTree = "<group>";
@@ -342,10 +380,20 @@
 			isa = PBXGroup;
 			children = (
 				95AA424E397F1DA49F8B71FF /* App */,
+				6DF5729AE95658FFD9B4F48D /* Drive */,
 				4AEE88E86213CA36D0DAB5E5 /* Page */,
 				F44EC62759B339D09D87DC11 /* Resources */,
+				7745B2C7BC17E7B1FCE9B005 /* Settings */,
 			);
 			path = SteepPhone;
+			sourceTree = "<group>";
+		};
+		C9B7DACF2B20B84D7A550CC7 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				FC35EA438901D698017AD104 /* SteepDriveTests */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 		CD55B4A408BBA455C18BB29F /* Tests */ = {
@@ -372,6 +420,14 @@
 				37EF3BFE64F1D1E9A8786F6A /* Assets.xcassets */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		FC35EA438901D698017AD104 /* SteepDriveTests */ = {
+			isa = PBXGroup;
+			children = (
+				01F5E3A54A6DB97946EEFA6B /* FakeDrive.swift */,
+			);
+			path = SteepDriveTests;
 			sourceTree = "<group>";
 		};
 		FF1D00AD40B5B3B0AD99330B /* CommandPalette */ = {
@@ -419,6 +475,7 @@
 			packageProductDependencies = (
 				D47739AAA2622CB914F3B14E /* SteepCore */,
 				F42A0F2A746E194D42E7E370 /* SteepPages */,
+				24E975D6B715C8586CAD150E /* SteepDrive */,
 			);
 			productName = SteepPhone;
 			productReference = 75540D5F3A47425EA73E8E0E /* SteepPhone.app */;
@@ -491,6 +548,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				353E6A16A8E96256465C1821 /* XCLocalSwiftPackageReference "Packages/SteepCore" */,
+				1A7747CF916F680A00F45E06 /* XCLocalSwiftPackageReference "Packages/SteepDrive" */,
 				5E6097C062388C2D40ECBE9F /* XCLocalSwiftPackageReference "Packages/SteepPages" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -533,9 +591,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				B53BF1E12F4B782BE26C83FF /* AppDelegate.swift in Sources */,
+				C047F30870873448B2B2E4B7 /* DriveConnection.swift in Sources */,
 				5D9A30C74A27BA0FF3252DCD /* PageTextView.swift in Sources */,
 				6A516BCF4DB90FC93C1DA982 /* PageViewController.swift in Sources */,
 				1B71F4D1CD9B559404B18B28 /* SceneDelegate.swift in Sources */,
+				D4FBE2C174A962C560BA8AE4 /* SettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -570,6 +630,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E994C34571C560D47170E603 /* DriveAndOpenPageTests.swift in Sources */,
+				313D4619B9D89BAD59070B80 /* FakeDrive.swift in Sources */,
 				478628365C3572B0A69CEF12 /* PageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -963,6 +1025,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		1A7747CF916F680A00F45E06 /* XCLocalSwiftPackageReference "Packages/SteepDrive" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SteepDrive;
+		};
 		353E6A16A8E96256465C1821 /* XCLocalSwiftPackageReference "Packages/SteepCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SteepCore;
@@ -974,6 +1040,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		24E975D6B715C8586CAD150E /* SteepDrive */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SteepDrive;
+		};
 		4F981706050575BF071DF78F /* SteepCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SteepCore;

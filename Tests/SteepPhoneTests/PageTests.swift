@@ -1,4 +1,5 @@
 import SteepCore
+import SteepDrive
 import SteepPages
 import XCTest
 @testable import SteepPhone
@@ -16,7 +17,7 @@ final class PageTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         folder = FileManager.default.temporaryDirectory.appending(path: "pages-\(UUID().uuidString)")
         page = PageViewController(
-            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults), drive: noDrive
         )
         window = UIWindow(windowScene: scene)
         window.rootViewController = page
@@ -32,6 +33,9 @@ final class PageTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// Pages are tested without Google Drive.
+    private var noDrive: DriveConnection { DriveConnection(google: GoogleSignIn(clientID: ""), sync: nil) }
 
     private func openPage(_ contents: String = "") async throws -> Page {
         let url = try PageFolder(url: folder).createPage()
@@ -71,7 +75,7 @@ final class PageTests: XCTestCase {
         let preferences = PreferencesStore(defaults: defaults)
         preferences.fontSize = 24
         let bigger = PageViewController(
-            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: preferences
+            page: try await openPage(), themeStore: ThemeStore(defaults: defaults), preferences: preferences, drive: noDrive
         )
         window.rootViewController = bigger
         bigger.updatePropertiesIfNeeded()
@@ -120,7 +124,7 @@ final class PageTests: XCTestCase {
     func testAnOpenedPageIsStyledWithoutCountingAsAnEdit() async throws {
         let opened = PageViewController(
             page: try await openPage("one **two**"),
-            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults), drive: noDrive
         )
         window.rootViewController = opened
         opened.updatePropertiesIfNeeded()
@@ -138,7 +142,7 @@ final class PageTests: XCTestCase {
         let lossy = "see [the site](https://example.com)"
         let opened = PageViewController(
             page: try await openPage(lossy),
-            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults)
+            themeStore: ThemeStore(defaults: defaults), preferences: PreferencesStore(defaults: defaults), drive: noDrive
         )
         window.rootViewController = opened
         opened.updatePropertiesIfNeeded()

@@ -13,16 +13,18 @@ final class PageViewController: UIViewController {
 
     private let themeStore: ThemeStore
     private let preferences: PreferencesStore
+    private let drive: DriveConnection
 
     /// Paper left between the words and the edge of a narrow display.
     private static let sideMargin: CGFloat = 32
 
     /// `page` is already open, so nothing typed can be replaced by its contents.
-    init(page: Page, themeStore: ThemeStore, preferences: PreferencesStore) {
+    init(page: Page, themeStore: ThemeStore, preferences: PreferencesStore, drive: DriveConnection) {
         self.page = page
         textView = PageTextView(container: page.makeTextContainer())
         self.themeStore = themeStore
         self.preferences = preferences
+        self.drive = drive
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -102,6 +104,21 @@ final class PageViewController: UIViewController {
         ])
     }
 
+    // MARK: - Settings
+
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(title: "Settings", action: #selector(showSettings), input: ",", modifierFlags: .command)]
+    }
+
+    @objc private func showSettings() {
+        guard presentedViewController == nil else { return }
+        let settings = UIHostingController(rootView: SettingsView(drive: drive) { [weak self] in
+            self?.dismiss(animated: true) { self?.takeKeyboard() }
+        })
+        settings.presentationController?.delegate = self
+        present(settings, animated: true)
+    }
+
     // MARK: - When a save fails
 
     private var hasWarned = false
@@ -171,4 +188,8 @@ extension PageViewController: UITextViewDelegate {
         guard let copy = try? page.duplicate() else { return }
         onOpen?(copy)
     }
+}
+
+extension PageViewController: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { takeKeyboard() }
 }

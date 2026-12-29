@@ -7,6 +7,7 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     let themeStore = ThemeStore()
     let preferencesStore = PreferencesStore()
+    let drive = DriveConnection()
 
     func application(
         _ application: UIApplication,

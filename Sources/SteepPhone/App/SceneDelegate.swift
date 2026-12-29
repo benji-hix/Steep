@@ -6,6 +6,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     private let lastPage = LastPage()
+    private var drive: DriveConnection? { (UIApplication.shared.delegate as? AppDelegate)?.drive }
     private var pageViewController: PageViewController? { window?.rootViewController as? PageViewController }
 
     func scene(
@@ -23,6 +24,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         pageViewController?.takeKeyboard()
+        drive?.start()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        let page = pageViewController?.page
+        drive?.finish { await page?.saveNow() }
     }
 
     private func openLastPage() async {
@@ -55,7 +62,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func show(_ page: Page) {
         guard let app = UIApplication.shared.delegate as? AppDelegate else { return }
         let controller = PageViewController(
-            page: page, themeStore: app.themeStore, preferences: app.preferencesStore
+            page: page, themeStore: app.themeStore, preferences: app.preferencesStore, drive: app.drive
         )
         controller.onOpen = { [weak self] url in Task { await self?.open(url) } }
         // After every save, because sync can rename the page while it is open.
