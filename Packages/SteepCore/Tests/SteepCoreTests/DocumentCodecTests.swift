@@ -220,6 +220,43 @@ final class DocumentCodecTests: XCTestCase {
         XCTAssertEqual(encode(("a", true, false), ("b", true, true), ("c", false, true)), "**a**_**b**_*c*")
         XCTAssertEqual(encode(("a", false, false), ("(b)", true, false)), "&#97;**(b)**")
     }
+
+    // MARK: - Web addresses
+
+    func testAWebAddressReadsBackAsTyped() throws {
+        for text in ["see https://a.b/c_d here", "https://a.b/c_d_e", "https://a.b/c*d*e", "www.a.com/c_d", "WWW.a.com/~x",
+                     "me_too@a.com", "https://a.b/?a[0]=1&amp;b", "(https://a.b/c_d) _x_", "https://a.b/c\\_d", "note: a_b",
+                     "*https://a.b/c_d\nhttps://a.b/c_d*", "`https://a.b/c_d\n`https://a.b/c_d"] {
+            for bold in text.contains("\n") ? [false] : [false, true] {
+                let runs = [StyledRun(text: text, bold: bold, italic: false)]
+                let data = DocumentCodec.encode(runs, as: DocumentCodec.markdownType, format: TextFileFormat())
+                let read = try DocumentCodec.decode(data, as: DocumentCodec.markdownType)
+                XCTAssertEqual(read.runs, runs, String(decoding: data, as: UTF8.self))
+                XCTAssertTrue(read.isLossless, String(decoding: data, as: UTF8.self))
+            }
+        }
+        // Left as typed, so other editors still see a working address.
+        XCTAssertEqual(MarkdownText.encode(runs: [StyledRun(text: "see https://a.b/c_d", bold: false, italic: false)]),
+                       "see https://a.b/c_d")
+    }
+
+    func testAnyMixOfAddressesAndFacesIsLossless() throws {
+        var random = SplitMix64(seed: 7)
+        let pieces = ["https://", "http://", "www.", "a.b", "/", "_", "*", "~", "[", "]", "(", ")", "@", ":", "\\",
+                      "`", "<", ">", "&amp;", "&", ".", "?x=1", "word", " ", " ", "é", "語", "\n", "https://a.b/c_d"]
+        for _ in 0..<4000 {
+            var runs: [StyledRun] = []
+            for _ in 0..<Int.random(in: 1...3, using: &random) {
+                let text = (0..<Int.random(in: 1...7, using: &random))
+                    .map { _ in pieces.randomElement(using: &random)! }.joined()
+                runs.append(StyledRun(text: text, bold: Bool.random(using: &random), italic: Bool.random(using: &random)))
+            }
+            let data = DocumentCodec.encode(runs, as: DocumentCodec.markdownType, format: TextFileFormat())
+            let read = try DocumentCodec.decode(data, as: DocumentCodec.markdownType)
+            XCTAssertEqual(read.runs.map(\.text).joined(), runs.map(\.text).joined(), String(decoding: data, as: UTF8.self))
+            XCTAssertTrue(read.isLossless, String(decoding: data, as: UTF8.self))
+        }
+    }
 }
 
 /// A small seeded generator, so property tests repeat exactly.

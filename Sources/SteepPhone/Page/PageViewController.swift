@@ -8,6 +8,10 @@ final class PageViewController: UIViewController {
     let page: Page
     let textView: PageTextView
 
+    /// Another page is about to take this one's place, so nothing more is
+    /// asked or typed here.
+    var isLeaving = false
+
     /// Opens another page in place of this one.
     var onOpen: ((URL) -> Void)?
 
@@ -161,13 +165,14 @@ extension PageViewController: UITextViewDelegate {
     /// The edit is dropped while the writer decides; Edit Anyway lets the next
     /// one through.
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard !isLeaving else { return false }
         guard page.isProtected else { return true }
         askToEditProtected()
         return false
     }
 
     private func askToEditProtected() {
-        guard presentedViewController == nil else { return }
+        guard presentedViewController == nil, !isLeaving else { return }
         let alert = UIAlertController(
             title: "Steep can’t save this file back exactly as it is.",
             message: """

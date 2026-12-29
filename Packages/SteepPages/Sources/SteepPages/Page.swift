@@ -45,6 +45,10 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         /// found there came from outside and has not been shown.
         var bytes: Data?
         var isProtected = false
+        /// What the file was read as. A rename changes the name, not what is
+        /// in the file, so the page goes on writing what it read: following
+        /// the name to `.txt` would drop every bold and italic.
+        var type: UTType?
     }
 
     private let disk = Mutex(Disk())
@@ -57,6 +61,9 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     public override init(fileURL url: URL) {
         super.init(fileURL: url)
         onMain { $0.textStorage.delegate = $0 }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(lookForOutsideChange), name: UIApplication.didBecomeActiveNotification, object: nil
+        )
     }
 
     /// For UIKit's calls that arrive on the main thread without saying so.
@@ -65,7 +72,9 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         return try MainActor.assumeIsolated { try body(page) }
     }
 
-    private var contentType: UTType { fileType.flatMap { UTType($0) } ?? .plainText }
+    private var contentType: UTType {
+        disk.withLock { $0.type } ?? fileType.flatMap { UTType($0) } ?? .plainText
+    }
     public var isMarkdown: Bool { contentType.conforms(to: DocumentCodec.markdownType) }
 
     /// A TextKit 2 container laying out this page's own storage, for
@@ -100,7 +109,7 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         while hasUnsavedChanges {
             guard await saveNow() else { return false }
         }
-        guard !isClosed else { return true }
+        guard !isClosed, !documentState.contains(.closed) else { return true }
         isClosed = true
         return await withCheckedContinuation { done in close { done.resume(returning: $0) } }
     }
@@ -111,18 +120,27 @@ public final class Page: UIDocument, NSTextStorageDelegate {
 
     public override func load(fromContents contents: Any, ofType typeName: String?) throws {
         guard let data = contents as? Data else { throw CocoaError(.fileReadUnknown) }
-        let decoded = try DocumentCodec.decode(data, as: typeName.flatMap { UTType($0) } ?? .plainText)
+        let type = disk.withLock { $0.type } ?? typeName.flatMap { UTType($0) } ?? .plainText
+        let decoded: DocumentCodec.Decoded
+        do {
+            decoded = try DocumentCodec.decode(data, as: type)
+        } catch {
+            // A failed reload would close the page. It carries on with what it
+            // shows instead, and the next save keeps the file it found.
+            if disk.withLock({ $0.bytes }) != nil { return }
+            throw error
+        }
         onMain { page in
             // Words typed while the file was being read stay. The next save
             // finds the other version there and keeps it too.
             guard page.edits == page.editsBeforeReload, data != page.disk.withLock({ $0.bytes }) else { return }
-            page.show(decoded, from: data)
+            page.show(decoded, from: data, as: type)
         }
     }
 
-    @MainActor private func show(_ decoded: DocumentCodec.Decoded, from data: Data) {
+    @MainActor private func show(_ decoded: DocumentCodec.Decoded, from data: Data, as type: UTType) {
         format = decoded.format
-        disk.withLock { $0 = Disk(bytes: data, isProtected: !decoded.isLossless) }
+        disk.withLock { $0 = Disk(bytes: data, isProtected: !decoded.isLossless, type: type) }
         replaceContent(with: decoded.runs)
     }
 
@@ -145,6 +163,12 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     }
 
     // MARK: - Counting edits
+
+    public func textStorage(_ textStorage: NSTextStorage,
+                            willProcessEditing editedMask: NSTextStorage.EditActions,
+                            range editedRange: NSRange, changeInLength delta: Int) {
+        WrittenFace.note(in: textStorage, range: editedRange)
+    }
 
     /// Counted from the text itself, so typing, paste, dictation and undo all
     /// count however they arrive. Never give this document an undo manager as
@@ -246,7 +270,7 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         let data = snapshot.data
         if let found = try contentsOfFile(at: url), !found.isEmpty,
            found != data, found != disk.withLock({ $0.bytes }) {
-            _ = try Self.createFile(beside: url, suffix: "other version", contents: found)
+            _ = try createFile(beside: url, suffix: "other version", contents: found)
             // Kept now, so trying this save again must not keep it twice.
             disk.withLock { $0.bytes = found }
         }
@@ -284,33 +308,58 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     @MainActor public func discardEdits() {
         guard isProtected, hasUnsavedChanges, let data = disk.withLock({ $0.bytes }),
               let decoded = try? DocumentCodec.decode(data, as: contentType) else { return }
-        show(decoded, from: data)
+        show(decoded, from: data, as: contentType)
         updateChangeCount(.cleared)
+        // A version that arrived meanwhile was not shown over the edits.
+        lookForOutsideChange()
     }
 
     /// A new page beside this one holding what is on screen, for editing while
     /// the original stays as it is. Open it to use it.
     @MainActor public func duplicate() throws -> URL {
-        try Self.createFile(beside: fileURL, suffix: "copy", contents: snapshot.data)
+        try createFile(beside: fileURL, suffix: "copy", contents: snapshot.data)
     }
 
-    private static func createFile(beside url: URL, suffix: String, contents: Data) throws -> URL {
-        try PageFolder(url: url.deletingLastPathComponent()).createFile(
-            named: "\(url.deletingPathExtension().lastPathComponent) \(suffix)",
-            extension: url.pathExtension, contents: contents
+    /// The extension says what the contents are, which the page's own may not
+    /// after a rename.
+    private func createFile(beside url: URL, suffix: String, contents: Data) throws -> URL {
+        let named = UTType(filenameExtension: url.pathExtension)
+        let isNamedMarkdown = named?.conforms(to: DocumentCodec.markdownType) ?? false
+        let ext = isNamedMarkdown == isMarkdown ? url.pathExtension : isMarkdown ? "md" : "txt"
+        return try PageFolder(url: url.deletingLastPathComponent()).createFile(
+            named: url.deletingPathExtension().lastPathComponent, suffix: " \(suffix)",
+            extension: ext, contents: contents
         )
     }
 
     // MARK: - Changes from outside
 
     @MainActor private var editsBeforeReload = 0
+    @MainActor private var isReloading = false
+    @MainActor private var looksAgain = false
 
     /// UIDocument reloads by calling this. A page with unsaved words does not
-    /// reload: the writer stays on them, and saving keeps both versions.
+    /// reload: the writer stays on them, and saving keeps both versions. Nor
+    /// does a closed one, or one already reloading: UIDocument answers both
+    /// with a crash. The second reload becomes another look at the file.
+    ///
+    /// On returning to the app UIDocument calls this from its own queue
+    /// (measured on iOS 27.3), where the page cannot be read.
     public override func revert(toContentsOf url: URL, completionHandler: (@Sendable (Bool) -> Void)? = nil) {
+        guard Thread.isMainThread else {
+            nonisolated(unsafe) let page = self
+            DispatchQueue.main.async { page.revert(toContentsOf: url, completionHandler: completionHandler) }
+            return
+        }
         let mayReload = onMain { page in
+            guard !page.isReloading else {
+                page.looksAgain = true
+                return false
+            }
+            guard !page.isClosed, !page.documentState.contains(.closed), !page.hasUnsavedChanges else { return false }
             page.editsBeforeReload = page.edits
-            return !page.hasUnsavedChanges
+            page.isReloading = true
+            return true
         }
         guard mayReload else {
             completionHandler?(false)
@@ -319,22 +368,34 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         nonisolated(unsafe) let page = self
         super.revert(toContentsOf: url) { success in
             page.onMain { page in
+                page.isReloading = false
                 // UIDocument takes the page to match its file now. Words typed
                 // during the reload are not in it.
                 if page.edits != page.editsBeforeReload {
                     page.updateChangeCount(.done)
                     page.scheduleSave()
                 }
+                if page.looksAgain {
+                    page.looksAgain = false
+                    page.lookForOutsideChange()
+                }
             }
             completionHandler?(success)
         }
     }
 
-    /// Looks for itself as well, because UIDocument misses changes to a file
-    /// it has saved. In turn with the page's own saves, so one of those is
-    /// never mistaken for someone else's.
     public override func presentedItemDidChange() {
         super.presentedItemDidChange()
+        lookForOutsideChange()
+    }
+
+    /// Looks for itself as well, because UIDocument misses changes to a file
+    /// it has saved, and changes made while the app is in the background to
+    /// one it has not. In turn with the page's own saves, so one of those is
+    /// never mistaken for someone else's.
+    @objc private func lookForOutsideChange() {
+        // Nothing to compare with until the page has been read.
+        guard disk.withLock({ $0.bytes }) != nil else { return }
         nonisolated(unsafe) let page = self
         performAsynchronousFileAccess {
             var found: Data?

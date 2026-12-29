@@ -28,17 +28,33 @@ public struct PageFolder: Sendable {
 
     /// Writes a file under the first free name (`name`, `name 2`, `name 3`),
     /// never over one that exists.
-    func createFile(named name: String, extension ext: String, contents: Data) throws -> URL {
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    ///
+    /// It is written elsewhere and then linked into place, so a full phone
+    /// leaves no half-written page behind, and a name taken meanwhile is
+    /// refused rather than replaced.
+    func createFile(named name: String, suffix: String = "", extension ext: String, contents: Data) throws -> URL {
+        let files = FileManager.default
+        try files.createDirectory(at: url, withIntermediateDirectories: true)
+        let draft = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: draft) }
+        try contents.write(to: draft)
         var number = 1
         while true {
-            let candidate = url.appending(path: number == 1 ? "\(name).\(ext)" : "\(name) \(number).\(ext)")
+            let ending = suffix + (number == 1 ? "" : " \(number)") + ".\(ext)"
+            let candidate = url.appending(path: Self.shortened(name, toFit: ending) + ending)
             do {
-                try contents.write(to: candidate, options: .withoutOverwriting)
+                try files.linkItem(at: draft, to: candidate)
                 return candidate
             } catch CocoaError.fileWriteFileExists {
                 number += 1
             }
         }
+    }
+
+    /// A file name holds at most 255 bytes, ending included.
+    private static func shortened(_ name: String, toFit ending: String) -> String {
+        var name = name
+        while name.count > 1, name.utf8.count + ending.utf8.count > 255 { name.removeLast() }
+        return name
     }
 }
