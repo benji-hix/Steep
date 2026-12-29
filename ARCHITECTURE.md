@@ -6,7 +6,27 @@
 
 ## 1. Structure
 
-Steep is a single-target macOS writing app: an AppKit `NSDocument` shell around one substantial AppKit editor view, with SwiftUI views hosted inside it.
+Steep is a macOS writing app with a small iPhone app beside it (below); everything in this document is about the Mac app unless it says otherwise. The Mac app is an AppKit `NSDocument` shell around one substantial AppKit editor view, with SwiftUI views hosted inside it.
+
+### The iPhone app
+
+`SteepPhone` (`Sources/SteepPhone`, iOS 27.1+, its own scheme and `SteepPhoneTests`) is a second app target with the Mac app's name and bundle id; its module is `SteepPhone`. It is UIKit over `SteepCore`: `AppDelegate` registers the fonts and owns the stores, `SceneDelegate` makes the window, and `PageViewController` puts one `PageTextView` (a `UITextView` on TextKit 2) on `GrainBackground`.
+
+- **Typing never needs a touch.** The page takes the keyboard when it appears and each time the scene becomes active.
+- **It puts down exactly what is typed.** Autocorrect, spelling marks, capitals, smart punctuation, predictions and Writing Tools are off, as on the Mac.
+- **Styling goes through `updateProperties()`**, where UIKit tracks the stores it reads, and `TextStyling.Current`.
+- The column sits inside the safe area, which on a closed iPhone Duo keeps it beside the camera, and ends at the on-screen keyboard when there is one.
+- The caret is trimmed to the letters in `caretRect(for:)`; the system's fills the line spacing too.
+
+**Pages on the phone** live in `Packages/SteepPages`, built on UIDocument, with tests that need a simulator but not the app. `PageFolder.local` is `Documents/Pages`, flat, holding only pages named by date. `LastPage` reopens the page that was open last, or starts one. `Page` is the phone's `SteepDocument`: it owns the text storage the text view edits, and markdown exists only at read and save time. Its rules, each measured on iOS 27.3 and pinned by a test:
+
+- **Every page is saved within about a second of its first unsaved edit**, timed from the first so steady typing cannot put it off. UIDocument's own autosave waits up to 15 seconds; it still covers leaving the app and retries after a failure.
+- **Edits are counted from the storage, never through an undo manager.** Giving the document one as well would count twice. Bold and italic change only attributes, as a theme does, so a face change calls `noteChange()` itself.
+- **Saving encodes off the main thread.** `contents(forType:)` takes a `Snapshot`; `writeContents` encodes it. At 50,000 words the encoding takes about 0.2 s in a debug build.
+- **A protected file (§1) is refused in `save` and again in `writeContents`**, not by throwing from `contents(forType:)`, so every caller hears back. The first edit asks: Duplicate, Edit Anyway or Cancel.
+- **A reload never drops words.** UIDocument reloads when its file changes outside the app. A writer that coordinates with `.forReplacing` does not get unsaved edits saved first, so `revert` puts them in a page of their own. Sync should use `.forMerging`, which does. A write that is not coordinated is not noticed at all and the next save replaces it.
+- **Close with `closePage()`.** UIDocument closes even when the last save failed, and never answers a second close; `closePage` stays open holding the words, and answers.
+- Open a new page with `openPage()` after creating its file. A page that was only saved, never opened, does not reload.
 
 ### Documents (data layer)
 
@@ -115,7 +135,7 @@ Rules that must not regress:
 - Saving formatted content to `.plainText` triggers one warning via `PlainTextConversionGate` (suppression: `PreferencesStore.warnBeforeFlatteningFormatting`, the only code that reads or writes the setting; resettable at Settings ▸ Documents ▸ Flatten Warning). **The gate asks before the save, never inside the write.** `SteepDocument.save(to:ofType:for:completionHandler:)` asks `PlainTextConversionGate.shouldAsk(before:to:runs:preferences:)`, which says yes only for `.saveOperation` and `.saveAsOperation` (an allow-list, so autosaves, Save To and any operation AppKit adds later stay silent) to a non-markdown type with bold or italic and no suppression. The warning is a sheet on the window. The save is held, not aborted: Save Anyway carries on with the URL and type chosen in the save panel, and Cancel ends it with `userCancelled`, which NSDocument treats as quiet. Either way the completion handler runs exactly once; NSDocument queues every later save and autosave behind an unanswered one. NSDocument.h warns that a new activity begun during file access deadlocks; the sheet runs inside the save activity but before `super.save` starts file access, the same place the save panel runs. Do not reinstate the old abort-and-resume shape: throwing discards the destination chosen in the save panel, and the only way back in, re-sending `save:`, targets the document's existing URL and is a no-op outright on a clean document, so "Save Anyway" silently wrote nothing from P3.7 until 2026-07-27.
 - After a successful user save to plain text the document drops bold and italic from its storage (`dropFormatting()`), so the window shows what the file holds. Faces are swapped in place, outside the undo manager and the change count, so selection, scroll and undo history survive and the document stays clean. Undo can still bring back text that was bold before the save: an autosave writes it flattened without asking, and the next Save or Save As asks again, as for any formatted content (`testUndoCanBringBoldBackAutosaveStaysQuietSaveAsks`).
 - Dialect limits (accepted): only bold/italic round-trip; foreign markdown constructs (links, code spans, `_x_`, needless escapes like `\.`; block syntax is never interpreted) flatten to their visible text on load, and such a file is protected (§1) until the owner chooses. Trailing newlines survive (measured 2026-11-19; the old "dropped on first load" note no longer holds).
-- Emphasis the encoder cannot express (accepted, guard-caught): bold → bold-italic → italic with no gap between (the `*` runs merge), and emphasis whose edge is punctuation touching a letter (`a**(b)**`). The encoder writes them, they read back differently, and the next open protects the file. Pinned by `testEmphasisTheEncoderCannotExpressIsCaughtByTheGuard`; everything else the encoder writes is lossless (`testOwnOutputIsLosslessForSeparatedEmphasis`).
+- Styled text that touches other styled text, or whose edge is punctuation touching a letter, cannot always be written with plain `*` markers: `**a***b**` runs together. `MarkdownText` writes the plain form wherever it reads back as written. Where it does not, it tries `_` markers on every second run (`**a**_**b**_*c*`), then also writes the plain letter touching a marker as a character reference (`&#97;**(b)**`). Only lines that need it change, so existing files keep their bytes. Every sequence of up to four runs is lossless (`testTouchingEmphasisReadsBackAsWritten`), as is a random mix of faces and text (`testAnyMixOfFacesIsLossless`).
 
 ## 3. History
 

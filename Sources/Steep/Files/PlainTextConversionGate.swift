@@ -1,5 +1,6 @@
 // Sources/Steep/Files/PlainTextConversionGate.swift
 import AppKit
+import SteepCore
 import UniformTypeIdentifiers
 
 /// Saving formatted content as plain text flattens bold/italic, so a save the

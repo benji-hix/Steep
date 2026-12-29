@@ -1,5 +1,6 @@
 // Sources/Steep/Editor/ZenTextView.swift
 import AppKit
+import SteepCore
 
 final class ZenTextView: NSTextView {
     var keybindingStore: KeybindingStore?
@@ -854,9 +855,7 @@ final class ZenTextView: NSTextView {
         // Re-color any already-laid-out glyphs so the body text follows the
         // animated tint, not just future typing.
         if let storage = textStorage, storage.length > 0 {
-            storage.beginEditing()
-            storage.addAttribute(.foregroundColor, value: text, range: NSRange(location: 0, length: storage.length))
-            storage.endEditing()
+            TextStyling.applyColor(text, to: storage)
         }
     }
 
@@ -873,36 +872,15 @@ final class ZenTextView: NSTextView {
             }
             resetCursorBlink()
         }
-        let pStyle = Self.paragraphStyle(size: size, lineHeightMultiple: lineHeightMultiple)
         // Merge, not replace: typing attributes also carry the theme colour
         // and any face ⌘B/⌘I armed for the next typing. Text typed after
         // ⌘+/⌘− would otherwise draw in default black, in the regular face.
         var attrs = typingAttributes
-        attrs[.font] = appFont(like: attrs[.font] as? NSFont, size: size)
-        attrs[.paragraphStyle] = pStyle
+        attrs[.font] = TextStyling.font(like: attrs[.font] as? NSFont, size: size)
+        attrs[.paragraphStyle] = TextStyling.paragraphStyle(size: size, lineHeightMultiple: lineHeightMultiple)
         typingAttributes = attrs
         guard let storage = textStorage, storage.length > 0 else { return }
-        storage.beginEditing()
-        storage.enumerateAttribute(.font, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            storage.addAttributes(
-                [.font: appFont(like: value as? NSFont, size: size), .paragraphStyle: pStyle], range: range
-            )
-        }
-        storage.endEditing()
-    }
-
-    private static func paragraphStyle(size: CGFloat, lineHeightMultiple: CGFloat) -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        style.lineHeightMultiple = lineHeightMultiple
-        style.paragraphSpacing = 4
-        style.firstLineHeadIndent = size * 2
-        return style
-    }
-
-    /// The app's face with the same bold and italic as `font`.
-    private func appFont(like font: NSFont?, size: CGFloat) -> NSFont {
-        NSFont(name: fontName(bold: isBoldFont(font), italic: isItalicFont(font)), size: size)
-            ?? NSFont.systemFont(ofSize: size)
+        TextStyling.applyFont(size: size, lineHeightMultiple: lineHeightMultiple, to: storage)
     }
 
     @objc private func undoManagerDidRestore(_ note: Notification) {
@@ -910,62 +888,29 @@ final class ZenTextView: NSTextView {
         restyleRestoredText()
     }
 
-    /// Theme and size changes restyle the text that is there at the time, so
-    /// text brought back by undo still wears the old ones: Jasmine's ink is
-    /// invisible on Oolong's page. Touches only what is out of date, so an
-    /// ordinary undo changes nothing.
+    /// Text brought back by undo can wear an older theme or size.
     private func restyleRestoredText() {
         guard let storage = textStorage, let appliedFont, let appliedColors else { return }
-        let size = appliedFont.size
-        let current: [NSAttributedString.Key: Any] = [
-            .paragraphStyle: Self.paragraphStyle(size: size, lineHeightMultiple: appliedFont.lineHeightMultiple),
-            .foregroundColor: appliedColors.text,
-        ]
-        func isCurrent(_ attrs: [NSAttributedString.Key: Any]) -> Bool {
-            (attrs[.font] as? NSFont)?.pointSize == size
-                && current.allSatisfy { key, value in (attrs[key] as? NSObject) == (value as? NSObject) }
-        }
-        func updated(_ attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-            var new = current
-            new[.font] = appFont(like: attrs[.font] as? NSFont, size: size)
-            return new
-        }
-
-        var stale: [(NSRange, [NSAttributedString.Key: Any])] = []
-        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
-            if !isCurrent(attrs) { stale.append((range, updated(attrs))) }
-        }
-        if !stale.isEmpty {
-            storage.beginEditing()
-            for (range, attrs) in stale { storage.addAttributes(attrs, range: range) }
-            storage.endEditing()
-        }
+        let current = TextStyling.Current(size: appliedFont.size, lineHeightMultiple: appliedFont.lineHeightMultiple,
+                                          color: appliedColors.text)
+        current.restyleStale(in: storage)
         // NSTextView takes these from the text beside the caret.
-        if !isCurrent(typingAttributes) {
-            typingAttributes = typingAttributes.merging(updated(typingAttributes)) { $1 }
+        if !current.matches(typingAttributes) {
+            typingAttributes = typingAttributes.merging(current.restyled(typingAttributes)) { $1 }
         }
         resetCursorBlink()
     }
 
     // MARK: - Bold / Italic
 
-    private func isBoldFont(_ font: NSFont?) -> Bool { StyledRun.isBold(font) }
-    private func isItalicFont(_ font: NSFont?) -> Bool { StyledRun.isItalic(font) }
-
-    private func fontName(bold: Bool, italic: Bool) -> String {
-        PasteNormalizer.fontName(bold: bold, italic: italic)
-    }
-
     // Menu actions (Format menu). Plain-text documents ignore them with no
     // beep, so the items stay enabled there.
     @objc func toggleBold(_ sender: Any?) {
-        let bold = !isBoldFont(selectedFont())
-        applyFace { (bold, self.isItalicFont($0)) }
+        applyFace(TextStyling.FaceChange(toggling: .bold, from: selectedFont()))
     }
 
     @objc func toggleItalic(_ sender: Any?) {
-        let italic = !isItalicFont(selectedFont())
-        applyFace { (self.isBoldFont($0), italic) }
+        applyFace(TextStyling.FaceChange(toggling: .italic, from: selectedFont()))
     }
 
     private func selectedFont() -> NSFont? {
@@ -976,14 +921,9 @@ final class ZenTextView: NSTextView {
         return typingAttributes[.font] as? NSFont
     }
 
-    /// Gives the selection, run by run, and the next typing the face that
-    /// `face` picks for their current font, so ⌘B leaves italics alone.
-    private func applyFace(_ face: (NSFont?) -> (bold: Bool, italic: Bool)) {
+    /// Changes the face of the selection and of the next typing.
+    private func applyFace(_ change: TextStyling.FaceChange) {
         guard formattingEnabled else { return }
-        func font(for old: NSFont?) -> NSFont? {
-            let (bold, italic) = face(old)
-            return NSFont(name: fontName(bold: bold, italic: italic), size: old?.pointSize ?? 16)
-        }
         let range = selectedRange()
         if range.length > 0, let storage = textStorage {
             // An attribute-only edit still goes through NSTextView's change
@@ -991,16 +931,10 @@ final class ZenTextView: NSTextView {
             // "attributes only". That registers undo, which is what NSDocument
             // counts, and lets a protected file's gate ask first.
             guard shouldChangeText(in: range, replacementString: nil) else { return }
-            var faces: [(NSRange, NSFont)] = []
-            storage.enumerateAttribute(.font, in: range) { value, run, _ in
-                if let new = font(for: value as? NSFont) { faces.append((run, new)) }
-            }
-            storage.beginEditing()
-            for (run, new) in faces { storage.addAttribute(.font, value: new, range: run) }
-            storage.endEditing()
+            change.apply(to: storage, in: range)
             didChangeText()
         }
-        if let new = font(for: typingAttributes[.font] as? NSFont) { typingAttributes[.font] = new }
+        if let new = change.font(for: typingAttributes[.font] as? NSFont) { typingAttributes[.font] = new }
     }
 
     // MARK: - Paste / Drag normalization

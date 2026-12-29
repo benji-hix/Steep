@@ -1,5 +1,6 @@
 // Sources/Steep/App/SteepDocumentController.swift
 import AppKit
+import SteepCore
 import UniformTypeIdentifiers
 
 /// Types new untitled documents from Settings ▸ Documents ▸ New Files. Without
