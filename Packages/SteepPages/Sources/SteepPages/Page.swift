@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 ///
 /// UIKit declares UIDocument nonisolated. It reads, snapshots and reports on
 /// the main thread and writes on a background one; what the write needs
-/// crosses over in `Snapshot` and `writeGuard`. It is also marked as not
+/// crosses over in `Snapshot` and `disk`. It is also marked as not
 /// Sendable, so its own async methods cannot be called from the main actor;
 /// use `openPage`, `saveNow` and `closePage`.
 public final class Page: UIDocument, NSTextStorageDelegate {
@@ -32,6 +32,24 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     /// Called after each successful save.
     @MainActor public var onSave: (() -> Void)?
 
+    /// Called when the file is renamed or moved while the page is open.
+    @MainActor public var onMove: ((URL) -> Void)?
+
+    /// Called when a protected page is changed anyway. Text views ask their
+    /// delegate about most edits first, but not all.
+    @MainActor public var onProtectedEdit: (() -> Void)?
+
+    /// What is known about the file, shared with the writing thread.
+    private struct Disk {
+        /// The bytes last read from the file or written to it. Anything else
+        /// found there came from outside and has not been shown.
+        var bytes: Data?
+        var isProtected = false
+    }
+
+    private let disk = Mutex(Disk())
+
+    @MainActor private var edits = 0
     @MainActor private var format = TextFileFormat()
     @MainActor private var isReplacing = false
     @MainActor private var scheduledSave: Task<Void, Never>?
@@ -74,12 +92,15 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     }
 
     /// Saves anything unsaved first. False means the last words could not be
-    /// saved, and the page stays open holding them: UIDocument would close
+    /// saved, and the page is still open holding them: UIDocument would close
     /// anyway. It also never answers a second close, so that is answered here.
     @MainActor @discardableResult public func closePage() async -> Bool {
-        let saved = await saveNow()
-        guard saved || isProtected else { return false }
-        guard !isClosed else { return saved }
+        // Typing can carry on during a save. Closing starts in the same turn
+        // that finds nothing unsaved.
+        while hasUnsavedChanges {
+            guard await saveNow() else { return false }
+        }
+        guard !isClosed else { return true }
         isClosed = true
         return await withCheckedContinuation { done in close { done.resume(returning: $0) } }
     }
@@ -92,10 +113,17 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         guard let data = contents as? Data else { throw CocoaError(.fileReadUnknown) }
         let decoded = try DocumentCodec.decode(data, as: typeName.flatMap { UTType($0) } ?? .plainText)
         onMain { page in
-            page.format = decoded.format
-            page.isProtected = !decoded.isLossless
-            page.replaceContent(with: decoded.runs)
+            // Words typed while the file was being read stay. The next save
+            // finds the other version there and keeps it too.
+            guard page.edits == page.editsBeforeReload, data != page.disk.withLock({ $0.bytes }) else { return }
+            page.show(decoded, from: data)
         }
+    }
+
+    @MainActor private func show(_ decoded: DocumentCodec.Decoded, from data: Data) {
+        format = decoded.format
+        disk.withLock { $0 = Disk(bytes: data, isProtected: !decoded.isLossless) }
+        replaceContent(with: decoded.runs)
     }
 
     /// The only way content is replaced wholesale. The undo stack refers to
@@ -134,8 +162,13 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     /// Bold and italic change only attributes, as repainting a theme does, so
     /// whatever changes a face says so here.
     @MainActor public func noteChange() {
+        edits += 1
         updateChangeCount(.done)
-        scheduleSave()
+        if isProtected {
+            onProtectedEdit?()
+        } else {
+            scheduleSave()
+        }
     }
 
     // MARK: - Saving
@@ -197,13 +230,38 @@ public final class Page: UIDocument, NSTextStorageDelegate {
         }
     }
 
-    /// Every write passes through here, so this is the guarantee.
+    /// Every write passes through here, so these are the guarantees: a
+    /// protected file is never written over, and neither is a version from
+    /// outside that the page has not shown. That one gets a page of its own,
+    /// and if it cannot, this save fails and both are left as they are.
+    ///
+    /// Compared by content, not date: UIDocument stops reloading once it has
+    /// saved, though the file it saved has changed since (measured on iOS
+    /// 27.3), so nothing else can be relied on to have noticed.
     public override func writeContents(_ contents: Any, andAttributes attributes: [AnyHashable: Any]?,
                                        safelyTo url: URL, for saveOperation: UIDocument.SaveOperation) throws {
         guard !refusesWrite(to: url), let snapshot = contents as? Snapshot else {
             throw CocoaError(.fileWriteUnknown)
         }
-        try super.writeContents(snapshot.data, andAttributes: attributes, safelyTo: url, for: saveOperation)
+        let data = snapshot.data
+        if let found = try contentsOfFile(at: url), !found.isEmpty,
+           found != data, found != disk.withLock({ $0.bytes }) {
+            _ = try Self.createFile(beside: url, suffix: "other version", contents: found)
+            // Kept now, so trying this save again must not keep it twice.
+            disk.withLock { $0.bytes = found }
+        }
+        try super.writeContents(data, andAttributes: attributes, safelyTo: url, for: saveOperation)
+        disk.withLock { $0.bytes = data }
+    }
+
+    /// Nil when there is no file. A file that is there but cannot be read
+    /// stops the save rather than counting as nothing to lose.
+    private func contentsOfFile(at url: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
     }
 
     // MARK: - Protection
@@ -211,46 +269,86 @@ public final class Page: UIDocument, NSTextStorageDelegate {
     /// The file holds something a save would not write back byte for byte (see
     /// `DocumentCodec`). Until the owner chooses Edit Anyway, edits ask first
     /// and nothing is written over the original.
-    @MainActor public private(set) var isProtected: Bool {
-        get { writeGuard.withLock { $0 } }
-        set { writeGuard.withLock { $0 = newValue } }
-    }
-
-    private let writeGuard = Mutex(false)
+    @MainActor public var isProtected: Bool { disk.withLock { $0.isProtected } }
 
     private func refusesWrite(to url: URL) -> Bool {
-        writeGuard.withLock { $0 } && url.standardizedFileURL == fileURL.standardizedFileURL
+        disk.withLock { $0.isProtected } && url.standardizedFileURL == fileURL.standardizedFileURL
     }
 
-    @MainActor public func editAnyway() { isProtected = false }
+    @MainActor public func editAnyway() {
+        disk.withLock { $0.isProtected = false }
+        if hasUnsavedChanges { scheduleSave() }
+    }
+
+    /// Puts a protected page back to what its file holds.
+    @MainActor public func discardEdits() {
+        guard isProtected, hasUnsavedChanges, let data = disk.withLock({ $0.bytes }),
+              let decoded = try? DocumentCodec.decode(data, as: contentType) else { return }
+        show(decoded, from: data)
+        updateChangeCount(.cleared)
+    }
 
     /// A new page beside this one holding what is on screen, for editing while
     /// the original stays as it is. Open it to use it.
     @MainActor public func duplicate() throws -> URL {
-        try writeCopy(named: "copy")
+        try Self.createFile(beside: fileURL, suffix: "copy", contents: snapshot.data)
     }
 
-    @MainActor private func writeCopy(named suffix: String) throws -> URL {
-        let name = fileURL.deletingPathExtension().lastPathComponent
-        return try PageFolder(url: fileURL.deletingLastPathComponent())
-            .createFile(named: "\(name) \(suffix)", extension: fileURL.pathExtension, contents: snapshot.data)
+    private static func createFile(beside url: URL, suffix: String, contents: Data) throws -> URL {
+        try PageFolder(url: url.deletingLastPathComponent()).createFile(
+            named: "\(url.deletingPathExtension().lastPathComponent) \(suffix)",
+            extension: url.pathExtension, contents: contents
+        )
     }
 
     // MARK: - Changes from outside
 
-    /// UIDocument reloads when its file changes outside the app. A writer that
-    /// says it is replacing the file does not get unsaved edits saved first,
-    /// and the reload would then drop them (measured on iOS 27.3), so they
-    /// become a page of their own.
+    @MainActor private var editsBeforeReload = 0
+
+    /// UIDocument reloads by calling this. A page with unsaved words does not
+    /// reload: the writer stays on them, and saving keeps both versions.
     public override func revert(toContentsOf url: URL, completionHandler: (@Sendable (Bool) -> Void)? = nil) {
         let mayReload = onMain { page in
-            guard page.hasUnsavedChanges else { return true }
-            return (try? page.writeCopy(named: "unsaved")) != nil
+            page.editsBeforeReload = page.edits
+            return !page.hasUnsavedChanges
         }
         guard mayReload else {
             completionHandler?(false)
             return
         }
-        super.revert(toContentsOf: url, completionHandler: completionHandler)
+        nonisolated(unsafe) let page = self
+        super.revert(toContentsOf: url) { success in
+            page.onMain { page in
+                // UIDocument takes the page to match its file now. Words typed
+                // during the reload are not in it.
+                if page.edits != page.editsBeforeReload {
+                    page.updateChangeCount(.done)
+                    page.scheduleSave()
+                }
+            }
+            completionHandler?(success)
+        }
+    }
+
+    /// Looks for itself as well, because UIDocument misses changes to a file
+    /// it has saved. In turn with the page's own saves, so one of those is
+    /// never mistaken for someone else's.
+    public override func presentedItemDidChange() {
+        super.presentedItemDidChange()
+        nonisolated(unsafe) let page = self
+        performAsynchronousFileAccess {
+            var found: Data?
+            NSFileCoordinator(filePresenter: page).coordinate(readingItemAt: page.fileURL, error: nil) {
+                found = try? Data(contentsOf: $0)
+            }
+            guard let found, found != page.disk.withLock({ $0.bytes }) else { return }
+            DispatchQueue.main.async { page.revert(toContentsOf: page.fileURL) }
+        }
+    }
+
+    public override func presentedItemDidMove(to newURL: URL) {
+        super.presentedItemDidMove(to: newURL)
+        nonisolated(unsafe) let page = self
+        DispatchQueue.main.async { page.onMain { $0.onMove?(newURL) } }
     }
 }

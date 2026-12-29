@@ -17,7 +17,10 @@ public enum MarkdownText {
         // close before each newline and reopen after.
         var lines: [[StyledRun]] = [[]]
         for run in runs {
-            for (index, text) in run.text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            // Pasted text can carry CRs. Swift counts "\r\n" as one character,
+            // which would not split here and never reads back.
+            let text = run.text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            for (index, text) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 if index > 0 { lines.append([]) }
                 addHoistingSpaces(String(text), bold: run.bold, italic: run.italic, to: &lines[lines.count - 1])
             }

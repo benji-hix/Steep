@@ -201,6 +201,14 @@ final class DocumentCodecTests: XCTestCase {
         }
     }
 
+    func testAPastedCarriageReturnDoesNotCostTheLineItsBold() throws {
+        let runs = [StyledRun(text: "a", bold: false, italic: false),
+                    StyledRun(text: "(b)", bold: true, italic: false),
+                    StyledRun(text: "\r\nc\rd", bold: false, italic: false)]
+        let decoded = try DocumentCodec.decode(Data(MarkdownText.encode(runs: runs).utf8), as: markdown)
+        XCTAssertEqual(decoded.runs, Array(runs[..<2]) + [StyledRun(text: "\nc\nd", bold: false, italic: false)])
+    }
+
     /// The less readable spellings appear only where plain ones fail, so
     /// files already on disk keep their bytes.
     func testPlainMarkersAreKeptWhereverTheyWork() {

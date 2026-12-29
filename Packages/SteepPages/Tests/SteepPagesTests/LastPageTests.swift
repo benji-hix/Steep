@@ -19,30 +19,31 @@ final class LastPageTests: PageTestCase {
     }
 
     func testTheFirstLaunchStartsAnEmptyPage() async throws {
-        let page = try await last.open()
+        let page = try await last.open().page
         XCTAssertEqual(page.textStorage.string, "")
         XCTAssertEqual(fileNames, [page.fileURL.lastPathComponent])
         await page.closePage()
     }
 
     func testTheNextLaunchReturnsToThePage() async throws {
-        let page = try await last.open()
+        let page = try await last.open().page
         type("half a sent", in: page)
         await page.closePage()
-        let again = try await last.open()
+        let again = try await last.open().page
         XCTAssertEqual(again.textStorage.string, "half a sent")
         XCTAssertEqual(fileNames.count, 1, "no second page")
         await again.closePage()
     }
 
     func testAPageThatCannotBeReadIsLeftAloneAndANewOneOpens() async throws {
-        let page = try await last.open()
+        let page = try await last.open().page
         await page.closePage()
-        let unreadable = Data([0x68, 0xE9])
-        try unreadable.write(to: page.fileURL)
-        let fresh = try await last.open()
+        let latin1 = Data([0x68, 0xE9])
+        try latin1.write(to: page.fileURL)
+        let (fresh, unreadable) = try await last.open()
+        XCTAssertEqual(unreadable, page.fileURL.deletingPathExtension().lastPathComponent)
         XCTAssertNotEqual(fresh.fileURL.lastPathComponent, page.fileURL.lastPathComponent)
-        XCTAssertEqual(bytes(page.fileURL), unreadable)
+        XCTAssertEqual(bytes(page.fileURL), latin1)
         await fresh.closePage()
     }
 }

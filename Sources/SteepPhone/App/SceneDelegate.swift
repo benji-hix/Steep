@@ -27,7 +27,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func openLastPage() async {
         do {
-            show(try await lastPage.open())
+            let (page, unreadable) = try await lastPage.open()
+            show(page)
+            if let unreadable {
+                pageViewController?.say("Steep can’t open “\(unreadable)”.",
+                                        "The file is still there, unchanged. This is a new page.")
+            }
         } catch {
             let alert = UIAlertController(
                 title: "Steep can’t start a page.",
@@ -43,10 +48,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func open(_ url: URL) async {
         let page = Page(fileURL: url)
-        guard await page.openPage() else { return }
-        // Its last words are saved before it is let go.
+        guard await page.openPage() else {
+            pageViewController?.say("Steep can’t open that page.", "The file is still there, unchanged.")
+            return
+        }
+        // Its last words are saved before it is let go. If they can't be, it
+        // stays, and it has already said so.
         guard await pageViewController?.page.closePage() ?? true else {
             await page.closePage()
+            pageViewController?.takeKeyboard()
             return
         }
         show(page)
@@ -58,11 +68,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             page: page, themeStore: app.themeStore, preferences: app.preferencesStore
         )
         controller.onOpen = { [weak self] url in Task { await self?.open(url) } }
-        // After every save, because sync can rename the page while it is open.
-        page.onSave = { [weak self, weak page] in
-            if let page { self?.lastPage.remember(page) }
-        }
-        lastPage.remember(page)
+        // Sync can rename the page while it is open.
+        page.onMove = { [weak self] url in self?.lastPage.remember(url) }
+        lastPage.remember(page.fileURL)
         window?.rootViewController = controller
     }
 }
