@@ -4,7 +4,15 @@ import UIKit
 /// The page. Nothing typed on it is corrected, suggested or marked, as on the
 /// Mac.
 final class PageTextView: UITextView {
-    init(container: NSTextContainer = EndlessTextContainer.onNewStack().container) {
+    convenience init() {
+        let stack = EndlessTextContainer.onNewStack()
+        self.init(container: stack.container)
+        // The container holds the rest of its stack only weakly, so keep it
+        // until the text view has it.
+        withExtendedLifetime(stack.content) {}
+    }
+
+    init(container: NSTextContainer) {
         super.init(frame: .zero, textContainer: container)
         autocorrectionType = .no
         spellCheckingType = .no
@@ -89,6 +97,15 @@ final class PageTextView: UITextView {
 
     func layOutVisibleText() {
         textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
+    /// The highlight, like the text, only covers what was laid out when it was
+    /// drawn. UITextView redraws it when it scrolls itself, and this one doesn't.
+    func highlightVisibleSelection() {
+        guard selectedRange.length > 0 else { return }
+        for case let selection as UITextSelectionDisplayInteraction in interactions {
+            selection.setNeedsSelectionUpdate()
+        }
     }
 
     /// Only what is on the display, and half a display around it, is laid out

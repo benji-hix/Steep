@@ -29,9 +29,9 @@ final class PageScrollView: UIScrollView {
     private struct Glide {
         let start: CGFloat
         let startTime: CFTimeInterval
-        let caret: NSRange
+        var caret: NSRange
         /// Where the caret's line should end up, below the top of the display.
-        let caretOffset: CGFloat
+        var caretOffset: CGFloat
         let correctionsLeft: Int
     }
     private var glide: Glide?
@@ -65,11 +65,20 @@ final class PageScrollView: UIScrollView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let resized = laidOutSize != CGSize(width: columnWidth, height: bounds.height)
+        let rewrapped = laidOutSize.width != columnWidth
+        let textTop = textView.frame.minY
         laidOutSize = CGSize(width: columnWidth, height: bounds.height)
         // The visible part of the text is what gets drawn, and it moves with the page.
         textView.layOutVisibleText()
+        textView.highlightVisibleSelection()
         fitText()
-        if resized {
+        if resized, !rewrapped, textView.selectedRange.length > 0 {
+            // The on-screen keyboard came or went. There is no caret to centre,
+            // so the words stay where they are.
+            stop()
+            contentOffset.y += textView.frame.minY - textTop
+            target = contentOffset.y
+        } else if resized {
             centredParagraph = nil
             recentre(animated: false)
         }
@@ -102,12 +111,16 @@ final class PageScrollView: UIScrollView {
     /// UIKit asks for this after every edit and caret move. It would scroll just
     /// far enough to show the caret, which is not where the page should go.
     override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
-        guard textView.selectedRange.length > 0 else { return }
+        let selected = textView.selectedRange.length
+        // Nor should selecting everything lose the reader's place.
+        guard selected > 0, selected < textView.textStorage.length else { return }
         super.scrollRectToVisible(rect, animated: animated)
     }
 
     /// Call when the caret has moved.
     func caretMoved() {
+        // From here UIKit follows the far end of the selection.
+        if textView.selectedRange.length > 0 { stop() }
         let justTouched = CACurrentMediaTime() - lastTouchEnd < Self.secondTapTime
         guard touches.isTouching || justTouched else { return recentre(animated: true) }
         // Under a finger the page keeps still, or a caret or selection being
@@ -134,7 +147,7 @@ final class PageScrollView: UIScrollView {
     }
 
     /// Puts the caret's paragraph in its place by the Mac's rule. Selecting text
-    /// doesn't move the page, but a display of another size always settles it.
+    /// doesn't move the page, but a display of another width always settles it.
     private func recentre(animated: Bool) {
         if animated, textView.selectedRange.length > 0 { return }
         guard bounds.height > 0 else { return }
@@ -157,6 +170,9 @@ final class PageScrollView: UIScrollView {
             viewportHeight: bounds.height
         ))
         centredParagraph = (caret.paragraphStart, caret.paragraphMinY)
+        // A glide that carries on now ends at this caret.
+        glide?.caret = textView.selectedRange
+        glide?.caretOffset = caret.line.midY + blank - target
         guard let wanted else { return }
         scroll(to: wanted, caretY: caret.line.midY + blank, animated: animated, correctionsLeft: 3)
     }
@@ -171,6 +187,13 @@ final class PageScrollView: UIScrollView {
         target = contentOffset.y
     }
 
+    /// The page is being placed by the heights as they are now.
+    private func rememberParagraph() {
+        guard let centredParagraph, let caret = textView.caretPlacement(),
+              caret.paragraphStart == centredParagraph.start else { return }
+        self.centredParagraph?.minY = caret.paragraphMinY
+    }
+
     /// Changes how the text looks while the line being written stays where the
     /// eye left it.
     func holdingCaret(_ change: () -> Void) {
@@ -178,7 +201,9 @@ final class PageScrollView: UIScrollView {
         let offset = caretMidY().map { $0 - before }
         change()
         fitText()
+        rememberParagraph()
         guard let offset, (0...bounds.height).contains(offset), let caretY = caretMidY() else { return }
+        fitText()
         scroll(to: caretY - offset, caretY: caretY, animated: false, correctionsLeft: 3)
     }
 
@@ -229,6 +254,7 @@ final class PageScrollView: UIScrollView {
         target = place
         textView.layOutVisibleText()
         fitText()
+        rememberParagraph()
         guard glide.correctionsLeft > 0, glide.caret == textView.selectedRange,
               let caretY = caretMidY(),
               abs(caretY - place - glide.caretOffset) > bounds.height * 0.1 else { return }

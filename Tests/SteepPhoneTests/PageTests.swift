@@ -157,11 +157,24 @@ final class PageTests: XCTestCase {
 
     func testSelectingDoesNotMoveThePage() {
         write(paragraphs: 40)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
         let place = scrollView.target
         page.textView.selectedRange = NSRange(location: 200, length: 900)
         XCTAssertEqual(scrollView.target, place)
         page.textView.selectAll(nil)
+        scrollView.scrollRectToVisible(CGRect(x: 0, y: 0, width: 1, height: 1), animated: false)
+        XCTAssertEqual(scrollView.contentOffset.y, scrollView.target)
         XCTAssertEqual(scrollView.target, place)
+    }
+
+    func testTheKeyboardComingOrGoingLeavesASelectionInPlace() {
+        write(paragraphs: 40)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        page.textView.selectAll(nil)
+        let place = scrollView.contentOffset.y - page.textView.frame.minY
+        window.frame.size.height -= 330
+        layOut()
+        XCTAssertEqual(scrollView.contentOffset.y - page.textView.frame.minY, place, accuracy: 1)
     }
 
     func testADisplayOfAnotherSizeCentresTheCaretAgain() throws {
@@ -233,6 +246,43 @@ final class PageTests: XCTestCase {
             XCTAssertLessThan(abs(scrollView.target - scrollView.contentOffset.y), scrollView.bounds.height, "\(width)")
             XCTAssertTrue((0.1...0.9).contains(try caretFraction()), "\(width)")
         }
+    }
+
+    func testTypingAfterAChangeOfSizeLeavesThePageAlone() throws {
+        write(paragraphs: 40)
+        // Inside a paragraph's second line, well within the middle of the display.
+        let text = page.textView.textStorage.mutableString
+        let start = text.lineRange(for: NSRange(location: text.length / 2, length: 0)).location
+        page.textView.selectedRange = NSRange(location: start + 65, length: 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        for _ in 0..<3 {
+            page.makeTextBigger()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        let place = scrollView.contentOffset.y
+        page.textView.insertText("W")
+        XCTAssertEqual(scrollView.contentOffset.y, place)
+        XCTAssertEqual(scrollView.target, place)
+    }
+
+    func testSelectingStopsAPageThatIsStillMoving() {
+        write(paragraphs: 40)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        page.textView.selectedRange = NSRange(location: 0, length: 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        XCTAssertNotEqual(scrollView.target, scrollView.contentOffset.y, "the page should be on its way")
+        page.textView.selectedRange = NSRange(location: 0, length: 30)
+        XCTAssertEqual(scrollView.target, scrollView.contentOffset.y)
+    }
+
+    func testTypingWhileThePageMovesStillEndsWithTheCaretInView() throws {
+        writeAnUnevenPage()
+        page.textView.selectedRange = NSRange(location: page.textView.textStorage.length / 5, length: 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        page.textView.insertText("W")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 2.5))
+        XCTAssertTrue((0.15...0.85).contains(try caretFraction()))
+        XCTAssertEqual(scrollView.target, scrollView.contentOffset.y, accuracy: 1)
     }
 
     func testChangingTheSizeKeepsTheLineWhereItWas() throws {
