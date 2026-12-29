@@ -46,14 +46,30 @@ public enum MarkdownText {
     /// styled runs touch (bold straight into bold italic) or when a styled
     /// edge is punctuation touching a letter; those lines take the first of
     /// the less readable spellings that does.
+    ///
+    /// Nor do web addresses: the parser takes one whole, backslashes included,
+    /// so `https://a.b/c\_d` would show its backslash.
     private static func encodeLine(_ runs: [StyledRun]) -> String {
-        let plain = spell(runs, alternating: false, namingNeighbours: false)
-        guard hasTouchingEmphasis(runs), decode(plain) != runs else { return plain }
-        for namingNeighbours in [false, true] {
-            let spelling = spell(runs, alternating: true, namingNeighbours: namingNeighbours)
-            if decode(spelling) == runs { return spelling }
+        let plain = spell(runs, alternating: false, namingNeighbours: false, addresses: .escaped)
+        let touching = hasTouchingEmphasis(runs), address = runs.contains { mayHoldAddress($0.text) }
+        guard touching || address, decode(plain) != runs else { return plain }
+        for addresses in address ? [Addresses.escaped, .asTyped, .broken] : [.escaped] {
+            for (alternating, namingNeighbours) in [(false, false), (true, false), (true, true)] {
+                let spelling = spell(runs, alternating: alternating, namingNeighbours: namingNeighbours,
+                                     addresses: addresses)
+                if decode(spelling) == runs { return spelling }
+            }
         }
         return plain
+    }
+
+    /// How to write a word that may be a web or mail address: escaped like any
+    /// other, left exactly as typed, or with the characters that make it an
+    /// address escaped too, so that it is not taken for one.
+    private enum Addresses { case escaped, asTyped, broken }
+
+    private static func mayHoldAddress(_ text: some StringProtocol) -> Bool {
+        text.contains(":") || text.contains("@") || text.range(of: "www.", options: .caseInsensitive) != nil
     }
 
     /// Markers with a space or the end of the line outside them always parse,
@@ -70,7 +86,9 @@ public enum MarkdownText {
     /// the markers of touching runs cannot merge. `namingNeighbours` writes a
     /// plain letter touching a marker as a character reference (`&#97;`),
     /// which CommonMark counts as punctuation, so the marker still works.
-    private static func spell(_ runs: [StyledRun], alternating: Bool, namingNeighbours: Bool) -> String {
+    private static func spell(_ runs: [StyledRun], alternating: Bool, namingNeighbours: Bool,
+                              addresses: Addresses) -> String {
+        func escaped(_ text: String) -> String { Self.escaped(text, addresses: addresses) }
         var out = ""
         var underscore = false
         for (index, run) in runs.enumerated() {
@@ -104,11 +122,19 @@ public enum MarkdownText {
         ch.unicodeScalars.map { "&#\($0.value);" }.joined()
     }
 
-    private static func escaped(_ text: String) -> String {
+    private static func escaped(_ text: String, addresses: Addresses) -> String {
+        guard addresses != .escaped, mayHoldAddress(text) else { return escaped(text) }
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { word in
+            guard mayHoldAddress(word) else { return escaped(String(word)) }
+            return addresses == .asTyped ? String(word) : escaped(String(word), also: [":", "@", "."])
+        }.joined(separator: " ")
+    }
+
+    private static func escaped(_ text: String, also extra: Set<Character> = []) -> String {
         let chars = Array(text)
         var out = ""
         for (index, ch) in chars.enumerated() {
-            if escapables.contains(ch) || (ch == "&" && startsEntity(chars[(index + 1)...])) {
+            if escapables.contains(ch) || extra.contains(ch) || (ch == "&" && startsEntity(chars[(index + 1)...])) {
                 out.append("\\")
             }
             out.append(ch)
