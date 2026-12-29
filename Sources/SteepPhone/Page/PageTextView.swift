@@ -148,6 +148,8 @@ final class PageTextView: UITextView {
     /// The Mac's other delete keys are iOS's own too. Its ⌃K leaves the newline
     /// behind, and the Mac's takes it.
     override var keyCommands: [UIKeyCommand]? {
+        // Unfinished input, such as Japanese, owns its keys until it is done.
+        guard markedTextRange == nil else { return super.keyCommands }
         let kill = UIKeyCommand(input: "k", modifierFlags: .control, action: #selector(killLine))
         kill.wantsPriorityOverSystemBehavior = true
         return (super.keyCommands ?? []) + [kill]
@@ -155,8 +157,6 @@ final class PageTextView: UITextView {
 
     /// Deletes the rest of the paragraph.
     @objc func killLine() {
-        // Unfinished input, such as Japanese, owns its keys until it is done.
-        guard markedTextRange == nil else { return }
         let caret = selectedRange.location
         let paragraph = textStorage.mutableString.lineRange(for: NSRange(location: caret, length: 0))
         let range = NSRange(location: caret, length: NSMaxRange(paragraph) - caret)

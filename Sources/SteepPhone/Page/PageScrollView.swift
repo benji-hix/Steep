@@ -18,6 +18,9 @@ final class PageScrollView: UIScrollView {
 
     private var centredParagraph: (start: Int, minY: CGFloat)?
     private var laidOutSize = CGSize.zero
+    /// The top of the display in the text's own coordinates. Kept from the last
+    /// layout, because UIKit moves the page itself when the display grows.
+    private var readingPlace: CGFloat = 0
     private let touches = TouchWatcher()
     private var recentresAfterTouch = false
     private var lastTouchEnd: CFTimeInterval = 0
@@ -66,7 +69,6 @@ final class PageScrollView: UIScrollView {
         super.layoutSubviews()
         let resized = laidOutSize != CGSize(width: columnWidth, height: bounds.height)
         let rewrapped = laidOutSize.width != columnWidth
-        let textTop = textView.frame.minY
         laidOutSize = CGSize(width: columnWidth, height: bounds.height)
         // The visible part of the text is what gets drawn, and it moves with the page.
         textView.layOutVisibleText()
@@ -76,12 +78,13 @@ final class PageScrollView: UIScrollView {
             // The on-screen keyboard came or went. There is no caret to centre,
             // so the words stay where they are.
             stop()
-            contentOffset.y += textView.frame.minY - textTop
+            contentOffset.y = withinPage(readingPlace + textView.frame.minY)
             target = contentOffset.y
         } else if resized {
             centredParagraph = nil
             recentre(animated: false)
         }
+        readingPlace = contentOffset.y - textView.frame.minY
     }
 
     /// Half a display of paper above and below the text, so that its first and
@@ -151,6 +154,8 @@ final class PageScrollView: UIScrollView {
     private func recentre(animated: Bool) {
         if animated, textView.selectedRange.length > 0 { return }
         guard bounds.height > 0 else { return }
+        // Writing wins over a page that is still coasting.
+        if animated, isDecelerating { stop() }
         // Both before and after: measuring the text changes the estimates the
         // caret's place rests on, and finding the caret changes the text's height.
         fitText()
@@ -173,7 +178,9 @@ final class PageScrollView: UIScrollView {
         // A glide that carries on now ends at this caret.
         glide?.caret = textView.selectedRange
         glide?.caretOffset = caret.line.midY + blank - target
-        guard let wanted else { return }
+        // A page stopped while bouncing back from its edge still has to go back.
+        let overscrolled = withinPage(contentOffset.y) != contentOffset.y
+        guard let wanted = wanted ?? (glide == nil && overscrolled ? contentOffset.y : nil) else { return }
         scroll(to: wanted, caretY: caret.line.midY + blank, animated: animated, correctionsLeft: 3)
     }
 
@@ -207,13 +214,17 @@ final class PageScrollView: UIScrollView {
         scroll(to: caretY - offset, caretY: caretY, animated: false, correctionsLeft: 3)
     }
 
+    private func withinPage(_ y: CGFloat) -> CGFloat {
+        min(max(0, y), max(0, contentSize.height - bounds.height))
+    }
+
     private func caretMidY() -> CGFloat? {
         guard laidOutSize != .zero else { return nil }
         return textView.caretPlacement().map { $0.line.midY + textView.frame.minY }
     }
 
     private func scroll(to wanted: CGFloat, caretY: CGFloat, animated: Bool, correctionsLeft: Int) {
-        let place = min(max(0, wanted.rounded()), max(0, contentSize.height - bounds.height))
+        let place = withinPage(wanted.rounded())
         let inFlight = glide == nil ? nil : target
         guard TypewriterScroll.needsScroll(to: place, viewportY: contentOffset.y, inFlightTarget: inFlight) else {
             return

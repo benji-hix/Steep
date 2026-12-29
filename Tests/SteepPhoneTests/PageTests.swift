@@ -177,6 +177,41 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(scrollView.contentOffset.y - page.textView.frame.minY, place, accuracy: 1)
     }
 
+    func testTheKeyboardGoingLeavesASelectionAtTheEndInView() throws {
+        window.frame.size.height = 678
+        write(paragraphs: 40)
+        window.frame.size.height -= 330
+        layOut()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        page.textView.selectedRange = NSRange(location: page.textView.textStorage.length - 8, length: 7)
+        window.frame.size.height += 330
+        layOut()
+        XCTAssertTrue((0.3...0.7).contains(try caretFraction()))
+        XCTAssertLessThanOrEqual(
+            scrollView.contentOffset.y, scrollView.contentSize.height - scrollView.bounds.height
+        )
+    }
+
+    func testTypingOnAnOverscrolledPageBringsItBack() {
+        page.textView.insertText("tea")
+        layOut()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        scrollView.contentOffset.y = -40
+        page.textView.insertText("s")
+        XCTAssertGreaterThanOrEqual(scrollView.target, 0)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+        XCTAssertGreaterThanOrEqual(scrollView.contentOffset.y, 0)
+    }
+
+    func testKillLineLeavesUnfinishedInputItsKeys() {
+        let hasKillLine = { self.page.textView.keyCommands?.contains { $0.input == "k" } ?? false }
+        XCTAssertTrue(hasKillLine())
+        page.textView.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0))
+        XCTAssertFalse(hasKillLine())
+        page.textView.unmarkText()
+        XCTAssertTrue(hasKillLine())
+    }
+
     func testADisplayOfAnotherSizeCentresTheCaretAgain() throws {
         write(paragraphs: 40)
         let middle = NSRange(location: page.textView.textStorage.length / 2, length: 0)
