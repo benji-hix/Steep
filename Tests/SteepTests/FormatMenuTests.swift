@@ -38,6 +38,7 @@ final class FormatMenuTests: XCTestCase {
         XCTAssertEqual(title("b", [.command]), "Bold")
         XCTAssertEqual(title("+", [.command, .shift]), "Bigger")
         XCTAssertNil(title("k", [.control]))
+        XCTAssertNil(title("f", [.control]), "Globe-Control-F, the system's Fill, is a different chord")
         XCTAssertNil(title("b", [.command, .control]))
         XCTAssertNil(title("\u{7F}", [.option]), "the default delete chords stay recordable")
     }
