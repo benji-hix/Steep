@@ -300,6 +300,44 @@ final class SteepDocumentShellTests: XCTestCase {
         }
     }
 
+    /// Writing at the end of a document. The page must not run past the text
+    /// into blank space, nor go down and come back up.
+    func testWritingAtTheEndNeverOvershoots() throws {
+        let (doc, tv) = try openInWindow((1...12).map { "opening line \($0)" }.joined(separator: "\n"))
+        doc.windowControllers.first?.window?.orderFrontRegardless()
+        tv.scrollSpeed = 100
+        tv.setSelectedRange(NSRange(location: tv.string.utf16.count, length: 0))
+        spinRunLoop(0.5)
+
+        let clip = try XCTUnwrap(tv.enclosingScrollView?.contentView)
+        var tops = [clip.bounds.origin.y]
+        clip.postsBoundsChangedNotifications = true
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
+        ) { _ in MainActor.assumeIsolated { tops.append(clip.bounds.origin.y) } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        func write(_ text: String) throws {
+            doc.undoManager?.beginUndoGrouping()
+            tv.insertText(text, replacementRange: tv.selectedRange())
+            doc.undoManager?.endUndoGrouping()
+            spinRunLoop(0.04)
+            tops.append(tv.currentScrollTarget)
+            let tlm = try XCTUnwrap(tv.textLayoutManager)
+            tlm.ensureLayout(for: tlm.documentRange)
+            let end = tlm.usageBoundsForTextContainer.maxY + tv.textContainerOrigin.y + tv.textContainerInset.height
+            XCTAssertLessThanOrEqual(tops.max()! + clip.bounds.height, end + 1, "past the end after \(text.debugDescription)")
+        }
+        try write("\n")
+        for _ in 1...60 { try write("the kettle warms ") }
+        for _ in 1...8 { try write("\n"); try write("a short line") }
+
+        XCTAssertGreaterThan(tops.last! - tops[0], 100, "the page should have followed the writing")
+        for (y, next) in zip(tops, tops.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(next, y - 1, "the page went back up: \(y) then \(next)")
+        }
+    }
+
     // MARK: - Undo and the current look
 
     /// Undo brings text back as it looked when it was deleted. After a theme
