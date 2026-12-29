@@ -47,6 +47,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func open(_ url: URL) async {
+        let leaving = pageViewController
+        leaving?.isLeaving = true
+        defer { leaving?.isLeaving = false }
         let page = Page(fileURL: url)
         guard await page.openPage() else {
             pageViewController?.say("Steep can’t open that page.", "The file is still there, unchanged.")
@@ -54,7 +57,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         // Its last words are saved before it is let go. If they can't be, it
         // stays, and it has already said so.
-        guard await pageViewController?.page.closePage() ?? true else {
+        guard await leaving?.page.closePage() ?? true else {
             await page.closePage()
             pageViewController?.takeKeyboard()
             return
@@ -71,6 +74,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Sync can rename the page while it is open.
         page.onMove = { [weak self] url in self?.lastPage.remember(url) }
         lastPage.remember(page.fileURL)
+        window?.rootViewController?.presentedViewController?.dismiss(animated: false)
         window?.rootViewController = controller
     }
 }

@@ -94,6 +94,18 @@ final class PageAwkwardFileTests: PageTestCase {
         XCTAssertEqual(page.textStorage.string, "one mine")
     }
 
+    func testAVersionArrivingDuringAReloadIsShown() async throws {
+        let page = try await open("one")
+        for turn in 1...20 {
+            try Data("first \(turn)".utf8).write(to: page.fileURL)
+            page.revert(toContentsOf: page.fileURL, completionHandler: nil)
+            try Data("second \(turn)".utf8).write(to: page.fileURL)
+            page.revert(toContentsOf: page.fileURL, completionHandler: nil)
+            let shown = await eventually { page.textStorage.string == "second \(turn)" }
+            XCTAssertTrue(shown)
+        }
+    }
+
     func testAnUnreadableNewVersionIsKeptAndThePageCarriesOn() async throws {
         let page = try await open("one")
         let url = page.fileURL
@@ -140,6 +152,69 @@ final class PageAwkwardFileTests: PageTestCase {
         type(" x", in: page)
         await page.saveNow()
         XCTAssertEqual(contents, ["page.txt": "a **b** c \\* x"])
+    }
+
+    /// UIDocument stops watching the file in the background, and on return it
+    /// reloads from its own queue or, for a page never saved, not at all.
+    func testReturningToTheAppShowsWhatChangedMeanwhile() async throws {
+        let center = NotificationCenter.default, app = UIApplication.shared
+        for hasSaved in [false, true] {
+            let page = try await open("one", named: "away-\(hasSaved).md")
+            if hasSaved {
+                type(" two", in: page)
+                await page.saveNow()
+            }
+            center.post(name: UIApplication.willResignActiveNotification, object: app)
+            center.post(name: UIApplication.didEnterBackgroundNotification, object: app)
+            try await Task.sleep(for: .milliseconds(300))
+            await writeFromOutside("theirs", to: page.fileURL, options: .forReplacing)
+            center.post(name: UIApplication.willEnterForegroundNotification, object: app)
+            center.post(name: UIApplication.didBecomeActiveNotification, object: app)
+            let shown = await eventually { page.textStorage.string == "theirs" }
+            XCTAssertTrue(shown, "hasSaved: \(hasSaved)")
+            type(" mine", in: page)
+            await page.saveNow()
+            XCTAssertEqual(text(page.fileURL), "theirs mine")
+        }
+        XCTAssertEqual(fileNames.count, 2)
+    }
+
+    func testAReloadAskedForOffTheMainThread() async throws {
+        let page = try await open("one")
+        try Data("theirs".utf8).write(to: page.fileURL)
+        nonisolated(unsafe) let sent = page
+        DispatchQueue.global().async { sent.revert(toContentsOf: sent.fileURL, completionHandler: nil) }
+        let shown = await eventually { page.textStorage.string == "theirs" }
+        XCTAssertTrue(shown)
+    }
+
+    func testCancelShowsAVersionThatArrivedDuringTheQuestion() async throws {
+        let page = try await open("a [link](https://a.b)")
+        type(" x", in: page)
+        await writeFromOutside("newer [link](https://a.b)", to: page.fileURL, options: .forReplacing)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(page.textStorage.string, "a link x")
+        page.discardEdits()
+        let shown = await eventually { page.textStorage.string == "newer link" }
+        XCTAssertTrue(shown)
+    }
+
+    func testTheCopyOfAnAddressIsNotProtected() async throws {
+        let page = try await open("see https://a.b/c_d and `code`")
+        XCTAssertTrue(page.isProtected)
+        let copy = try await open(page.duplicate())
+        XCTAssertFalse(copy.isProtected)
+        XCTAssertEqual(copy.snapshot.runs, page.snapshot.runs)
+    }
+
+    func testTheCopyOfARenamedPageKeepsItsFormatting() async throws {
+        let page = try await open("**this** and `code`")
+        await move(page.fileURL, to: folder.url.appending(path: "page.txt"))
+        let followed = await eventually { page.fileURL.lastPathComponent == "page.txt" }
+        XCTAssertTrue(followed)
+        let copy = try await open(page.duplicate())
+        XCTAssertEqual(copy.fileURL.lastPathComponent, "page copy.md")
+        XCTAssertEqual(copy.snapshot.runs, page.snapshot.runs)
     }
 
     func testAVeryLongNameStillKeepsBothVersions() async throws {
