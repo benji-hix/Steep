@@ -94,7 +94,7 @@ For the iPhone app; the Mac app does not use it, and opens the same files throug
 - **Nothing is deleted**, on either side. A page removed in Drive stays on the phone, is listed by `pagesOnlyHere()`, and goes back up if it is written in again.
 - **Drive has no "write only if unchanged".** `DriveSync.upload` looks at the file just before sending, and `confirmUpload` reads the revisions afterwards. Another device's save caught in between is brought back as "(other copy)". Google hands over an old revision only once it is marked `keepForever`.
 - **Any step can be cut off.** What is about to be sent goes in the ledger first, and new files get their ID in advance, so a lost answer causes neither a false conflict nor a second file. `testCutOffAnywhereNothingIsLost` cuts the connection at every request in turn.
-- **A renamed page keeps its extension on the phone.** An open page takes its format from its extension, so following a rename from .md to .txt would strip its bold and italic at the next save.
+- **A renamed page keeps its extension on the phone.** The extension decides how a page is read, so a Markdown page that became .txt would show its asterisks the next time it was opened.
 - **Choosing another folder moves nothing.** Pages still in Drive keep syncing where they are; new pages, and pages that are gone from Drive, go to the new folder.
 - **Every local write is coordinated**, with `.forMerging`. `.forReplacing` does not ask an open document to save first, and its unsaved typing would be lost.
 

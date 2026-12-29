@@ -401,9 +401,8 @@ public actor DriveSync {
         ledger.pages.filter { $0.fileID != id }.flatMap { [$0.localName, $0.movingTo].compactMap(\.self) }
     }
 
-    /// The page keeps its extension. An open page takes its format from it, and
-    /// one that turned from .md to .txt would lose its bold and italic at the
-    /// next save.
+    /// The page keeps its extension, which decides how it is read: one that
+    /// turned from .md to .txt would show its asterisks when next opened.
     private func followRename(_ id: String, to file: DriveFile) throws {
         guard let page = page(id), page.driveName != file.name, var wanted = PageFolder.localName(for: file) else { return }
         let own = (page.localName as NSString).pathExtension, new = (wanted as NSString).pathExtension
