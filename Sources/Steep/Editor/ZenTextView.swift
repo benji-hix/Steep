@@ -191,9 +191,18 @@ final class ZenTextView: NSTextView {
         hideSystemInsertionIndicators()
         updateCaretFocus()
         DispatchQueue.main.async { [weak self] in
+            self?.claimUnusedKeyboard()
             self?.updateTypewriterInsets()
             self?.recenter(animated: false)
         }
+    }
+
+    /// Typing works as soon as a window opens. Asked for once the view is in
+    /// its window: when a file is opened, that can be later than the run-loop
+    /// turn after the view is made.
+    private func claimUnusedKeyboard() {
+        guard let window, window.firstResponder === window else { return }
+        window.makeFirstResponder(self)
     }
 
     /// New insertion-indicator views can be added at any time. Catch each

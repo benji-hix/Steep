@@ -219,6 +219,21 @@ final class SteepDocumentShellTests: XCTestCase {
         XCTAssertEqual(doc.textStorage.string, "", "the second ⌘Z removes the typing")
     }
 
+    // MARK: - Opening
+
+    /// Opening a file once left the window itself with the keyboard, so typing
+    /// went nowhere until a click.
+    func testAnOpenedFileIsReadyToType() throws {
+        let (doc, _) = try openFile("hello")
+        doc.makeWindowControllers()
+        let window = try XCTUnwrap(doc.windowControllers.first?.window)
+        spinRunLoop()
+        window.contentView?.layoutSubtreeIfNeeded()
+        spinRunLoop()
+        let editor = try XCTUnwrap(doc.editor)
+        XCTAssertTrue(window.firstResponder === editor, "\(String(describing: window.firstResponder))")
+    }
+
     // MARK: - Undo and the current look
 
     /// Undo brings text back as it looked when it was deleted. After a theme
