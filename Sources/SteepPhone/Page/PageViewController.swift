@@ -18,6 +18,7 @@ final class PageViewController: UIViewController {
 
     private let themeStore: ThemeStore
     private let preferences: PreferencesStore
+    private let drive: DriveConnection
 
     private lazy var aboveFold = scrollView.bottomAnchor.constraint(lessThanOrEqualTo: view.topAnchor)
 
@@ -25,11 +26,12 @@ final class PageViewController: UIViewController {
     private static let sideMargin: CGFloat = 32
 
     /// `page` is already open, so nothing typed can be replaced by its contents.
-    init(page: Page, themeStore: ThemeStore, preferences: PreferencesStore) {
+    init(page: Page, themeStore: ThemeStore, preferences: PreferencesStore, drive: DriveConnection) {
         self.page = page
         textView = PageTextView(container: page.makeTextContainer())
         self.themeStore = themeStore
         self.preferences = preferences
+        self.drive = drive
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -70,6 +72,7 @@ final class PageViewController: UIViewController {
             UIKeyCommand(input: "=", modifierFlags: .command, action: #selector(makeTextBigger)),
             UIKeyCommand(input: "+", modifierFlags: .command, action: #selector(makeTextBigger)),
             UIKeyCommand(input: "-", modifierFlags: .command, action: #selector(makeTextSmaller)),
+            UIKeyCommand(title: "Settings", action: #selector(showSettings), input: ",", modifierFlags: .command),
         ]
     }
 
@@ -140,6 +143,17 @@ final class PageViewController: UIViewController {
     /// book, the column stays where it is, as Apple advises for scrolling text.
     private var foldTop: CGFloat? {
         view.reservedRegions(kind: .division).first { $0.isActive && $0.frame.width > $0.frame.height }?.frame.minY
+    }
+
+    // MARK: - Settings
+
+    @objc private func showSettings() {
+        guard presentedViewController == nil else { return }
+        let settings = UIHostingController(rootView: SettingsView(drive: drive) { [weak self] in
+            self?.dismiss(animated: true) { self?.takeKeyboard() }
+        })
+        settings.presentationController?.delegate = self
+        present(settings, animated: true)
     }
 
     // MARK: - When a save fails
@@ -237,4 +251,8 @@ extension PageViewController: UITextViewDelegate {
         guard let undo = textView.undoManager, undo.isUndoing || undo.isRedoing else { return }
         setNeedsUpdateProperties()
     }
+}
+
+extension PageViewController: UIAdaptivePresentationControllerDelegate {
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { takeKeyboard() }
 }

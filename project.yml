@@ -12,6 +12,8 @@ packages:
     path: Packages/SteepCore
   SteepPages:
     path: Packages/SteepPages
+  SteepDrive:
+    path: Packages/SteepDrive
 
 targets:
   Steep:
@@ -148,6 +150,7 @@ targets:
     dependencies:
       - package: SteepCore
       - package: SteepPages
+      - package: SteepDrive
 
   SteepPhoneTests:
     type: bundle.unit-test
@@ -155,6 +158,8 @@ targets:
     deploymentTarget: "27.1"
     sources:
       - path: Tests/SteepPhoneTests
+      # The stand-in for Google Drive, so an open page is tested against it.
+      - path: Packages/SteepDrive/Tests/SteepDriveTests/FakeDrive.swift
     settings:
       base:
         PRODUCT_NAME: "$(TARGET_NAME)"

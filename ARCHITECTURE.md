@@ -89,6 +89,24 @@ Typewriter centring depends on `textContainerInset.height` being **half the curr
 - `DocumentCodec` — bytes ↔ runs for both types: UTF-8 check, BOM and line endings, the lossless check
 - `StyledRun.runs(in:)` — the faithful storage → runs snapshot taken at save time (text verbatim; the app's faces mapped back to flags)
 
+### Google Drive sync (`Packages/SteepDrive`)
+
+For the iPhone app; the Mac app does not use it, and opens the same files through Google's own Drive app. It is a separate Swift package with no third-party code and no knowledge of documents: it keeps one flat folder of pages in step with one Drive folder, as bytes.
+
+- **Permission** is `drive.file`: Steep reaches the files it made and the ones picked in Google's picker, which is part of the sign-in page (`GoogleSignIn`). A page started on the Mac must be picked once. The sign-in is kept in the Keychain (`TokenStore`).
+- **What to do with a page** is decided by `SyncStep`, a pure function of three MD5s: here, in Drive, and what both held after the last sync.
+- **Both sides changed** means two pages. The phone's moves aside as "(iPhone copy)", taking an open document with it, and Drive's keeps the name.
+- **Nothing is deleted**, on either side. A page removed in Drive stays on the phone, is listed by `pagesOnlyHere()`, and goes back up if it is written in again.
+- **Drive has no "write only if unchanged".** `DriveSync.upload` looks at the file just before sending, and `confirmUpload` reads the revisions afterwards. Another device's save caught in between is brought back as "(other copy)". Google hands over an old revision only once it is marked `keepForever`.
+- **Any step can be cut off.** What is about to be sent goes in the ledger first, and new files get their ID in advance, so a lost answer causes neither a false conflict nor a second file. `testCutOffAnywhereNothingIsLost` cuts the connection at every request in turn.
+- **A renamed page keeps its extension on the phone.** The extension decides how a page is read, so a Markdown page that became .txt would show its asterisks the next time it was opened.
+- **Choosing another folder moves nothing.** Pages still in Drive keep syncing where they are; new pages, and pages that are gone from Drive, go to the new folder.
+- **Every local write is coordinated**, with `.forMerging`. `.forReplacing` does not ask an open document to save first, and its unsaved typing would be lost.
+
+- **In the app**, `DriveConnection` decides when: every 20 seconds while Steep is on screen, and once more, after a save, when it leaves. Settings (⌘,) holds sign-in, the folder and what went wrong, and is the only place sync is ever mentioned. With no `clientID`, sync is off and Settings says so.
+
+Tests run without the app: `swift test --package-path Packages/SteepDrive`. `DriveAndOpenPageTests`, in the iPhone app's tests, runs sync against a page that is open. `FakeDrive` stands in for Google at the level of web requests.
+
 ### Data flow for text
 
 Keystroke → `ZenTextView` → the document's `NSTextStorage`. That is the whole path while writing: no per-keystroke extraction, no binding. NSDocument counts edits through the undo manager it shares with the editor (the document is the text view's delegate and answers `undoManager(for:)`), and autosaves in place. Save → `data(ofType:)` → `StyledRun.runs(in:)` → `DocumentCodec.encode` (markdown or plain text, in the file's own format). Open, revert and restoration → `read(from:ofType:)` → `DocumentCodec.decode` → `replaceContent(with:)`, which **must** keep the reset block together (§4.4).
