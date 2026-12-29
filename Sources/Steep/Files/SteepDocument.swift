@@ -185,26 +185,12 @@ final class SteepDocument: NSDocument, NSTextViewDelegate {
     /// file. Undo can still bring back text that was bold: an autosave writes
     /// it flattened without asking, and the next Save asks again.
     func dropFormatting() {
-        let full = NSRange(location: 0, length: textStorage.length)
-        var formatted: [(NSRange, NSFont)] = []
-        textStorage.enumerateAttribute(.font, in: full) { value, range, _ in
-            guard let font = value as? NSFont,
-                  StyledRun.isBold(font) || StyledRun.isItalic(font),
-                  let regular = NSFont(name: SteepFont.regular, size: font.pointSize)
-            else { return }
-            formatted.append((range, regular))
-        }
-        if !formatted.isEmpty {
-            textStorage.beginEditing()
-            for (range, regular) in formatted { textStorage.addAttribute(.font, value: regular, range: range) }
-            textStorage.endEditing()
+        if TextStyling.dropFormatting(in: textStorage) {
             // Regular is narrower than bold, and this is neither an edit nor a
             // selection change, so the drawn caret would stay put until a blink.
             editor?.resetCursorBlink()
         }
-        if let editor, let font = editor.typingAttributes[.font] as? NSFont,
-           StyledRun.isBold(font) || StyledRun.isItalic(font),
-           let regular = NSFont(name: SteepFont.regular, size: font.pointSize) {
+        if let editor, let regular = TextStyling.regularFont(for: editor.typingAttributes[.font] as? NSFont) {
             editor.typingAttributes[.font] = regular
         }
     }

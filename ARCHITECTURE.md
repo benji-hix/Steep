@@ -6,7 +6,17 @@
 
 ## 1. Structure
 
-Steep is a single-target macOS writing app: an AppKit `NSDocument` shell around one substantial AppKit editor view, with SwiftUI views hosted inside it.
+Steep is a macOS writing app with a small iPhone app beside it (below); everything in this document is about the Mac app unless it says otherwise. The Mac app is an AppKit `NSDocument` shell around one substantial AppKit editor view, with SwiftUI views hosted inside it.
+
+### The iPhone app
+
+`SteepPhone` (`Sources/SteepPhone`, iOS 27.1+, its own scheme and `SteepPhoneTests`) is a second app target with the Mac app's name and bundle id; its module is `SteepPhone`. It is UIKit over `SteepCore`: `AppDelegate` registers the fonts and owns the stores, `SceneDelegate` makes the window, and `PageViewController` puts one `PageTextView` (a `UITextView` on TextKit 2) on `GrainBackground`. **Nothing is saved yet**: the page is lost when the app closes.
+
+- **Typing never needs a touch.** The page takes the keyboard when it appears and each time the scene becomes active.
+- **It puts down exactly what is typed.** Autocorrect, spelling marks, capitals, smart punctuation, predictions and Writing Tools are off, as on the Mac.
+- **Styling goes through `updateProperties()`**, where UIKit tracks the stores it reads, and `TextStyling.Current`.
+- The column sits inside the safe area, which on a closed iPhone Duo keeps it beside the camera, and ends at the on-screen keyboard when there is one.
+- The caret is trimmed to the letters in `caretRect(for:)`; the system's fills the line spacing too.
 
 ### Documents (data layer)
 
