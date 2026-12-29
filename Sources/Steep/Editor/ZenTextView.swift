@@ -1,5 +1,6 @@
 // Sources/Steep/Editor/ZenTextView.swift
 import AppKit
+import SteepCore
 
 final class ZenTextView: NSTextView {
     var keybindingStore: KeybindingStore?

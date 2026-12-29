@@ -1,5 +1,6 @@
 // Sources/Steep/App/DocumentWindowController.swift
 import AppKit
+import SteepCore
 import SwiftUI
 
 /// One window per document, styled once at creation: no title bar, no traffic

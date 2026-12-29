@@ -1,4 +1,5 @@
 // Sources/Steep/Canvas/CanvasView.swift
+import SteepCore
 import SwiftUI
 
 struct CanvasView: View {

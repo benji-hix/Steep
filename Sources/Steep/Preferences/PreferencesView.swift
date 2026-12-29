@@ -1,4 +1,5 @@
 // Sources/Steep/Preferences/PreferencesView.swift
+import SteepCore
 import SwiftUI
 
 struct PreferencesView: View {

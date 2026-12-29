@@ -1,4 +1,5 @@
 // Tests/SteepTests/SettingsMigrationTests.swift
+import SteepCore
 import XCTest
 @testable import Steep
 

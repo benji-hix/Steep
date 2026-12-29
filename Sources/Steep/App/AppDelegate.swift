@@ -1,6 +1,6 @@
 // Sources/Steep/App/AppDelegate.swift
 import AppKit
-import CoreText
+import SteepCore
 
 /// Owns the app-wide stores and the launch order. AppKit owns the lifecycle
 /// directly: there is no SwiftUI `App`, so every delegate method here is
@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Fonts first: bold and italic are recognised by font name, so a
         // document read before Crimson Pro is registered (restoration,
         // open-at-launch) would flatten silently and then save flat.
-        Self.registerFonts()
+        SteepFont.register()
         // The first document controller instantiated becomes `shared`.
         _ = SteepDocumentController()
     }
@@ -52,14 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-
-    static func registerFonts() {
-        let names = [SteepFont.regular, SteepFont.italic, SteepFont.bold, SteepFont.boldItalic]
-        for name in names {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { continue }
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-        }
-    }
 
     // MARK: - Menu actions (nil-targeted from MainMenu.xib)
 

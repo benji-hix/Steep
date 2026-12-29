@@ -1,4 +1,5 @@
 // Tests/SteepTests/PlainTextConversionGateTests.swift
+import SteepCore
 import XCTest
 import AppKit
 import UniformTypeIdentifiers

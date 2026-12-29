@@ -1,7 +1,6 @@
-// Tests/SteepTests/PasteNormalizerTests.swift
 import XCTest
 import AppKit
-@testable import Steep
+@testable import SteepCore
 
 final class PasteNormalizerTests: XCTestCase {
 

@@ -1,5 +1,4 @@
-// Sources/Steep/Canvas/EdgeFade.swift
-import AppKit
+import SwiftUI
 
 /// Stop placement for the writing column's top and bottom fade, as fractions of
 /// the column height. Pure geometry so it can be tested without a view.
@@ -10,7 +9,7 @@ import AppKit
 /// 864pt of it. Fixed points fixed that but silently changed depth whenever the
 /// font size or line spacing changed. Lines are the unit the effect is actually
 /// judged in: "about this many lines dissolve at each edge", at any type size.
-enum EdgeFade {
+public enum EdgeFade {
     /// Lines fully hidden at the very edge. Kept to one: this band is invisible
     /// by definition, so it is not what the effect is judged by — the ramp is.
     static let clearLines: CGFloat = 4.5
@@ -32,15 +31,15 @@ enum EdgeFade {
 
     /// Height of one laid-out line for the given type settings, matching what
     /// `ZenTextView.applyFont` gives TextKit.
-    static func lineHeight(fontSize: CGFloat, lineHeightMultiple: CGFloat) -> CGFloat {
-        let font = NSFont(name: SteepFont.regular, size: fontSize)
-            ?? NSFont.systemFont(ofSize: fontSize)
+    public static func lineHeight(fontSize: CGFloat, lineHeightMultiple: CGFloat) -> CGFloat {
+        let font = PlatformFont(name: SteepFont.regular, size: fontSize)
+            ?? PlatformFont.systemFont(ofSize: fontSize)
         let natural = font.ascender + abs(font.descender) + font.leading
         return natural * max(lineHeightMultiple, 0.1)
     }
 
     /// Fractions measured from the top edge; the bottom mirrors them.
-    static func stops(forHeight height: CGFloat, lineHeight: CGFloat) -> (clear: CGFloat, opaque: CGFloat) {
+    public static func stops(forHeight height: CGFloat, lineHeight: CGFloat) -> (clear: CGFloat, opaque: CGFloat) {
         let h = max(height, 1)
         let line = max(lineHeight, 1)
         let clearPoints  = clearLines * line

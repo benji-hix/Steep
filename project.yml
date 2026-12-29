@@ -7,6 +7,10 @@ options:
   xcodeVersion: "26.0"
   createIntermediateGroups: true
 
+packages:
+  SteepCore:
+    path: Packages/SteepCore
+
 targets:
   Steep:
     type: application
@@ -59,6 +63,8 @@ targets:
       configs:
         Debug:
           ENABLE_TESTABILITY: YES
+    dependencies:
+      - package: SteepCore
 
   SteepTests:
     type: bundle.unit-test

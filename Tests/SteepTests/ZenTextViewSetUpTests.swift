@@ -1,4 +1,5 @@
 // Tests/SteepTests/ZenTextViewSetUpTests.swift
+import SteepCore
 import XCTest
 import AppKit
 @testable import Steep

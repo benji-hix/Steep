@@ -1,5 +1,6 @@
 // Sources/Steep/App/SettingsWindowController.swift
 import AppKit
+import SteepCore
 import SwiftUI
 
 /// Hosts `PreferencesView` in a clear, title-less window at the pane's

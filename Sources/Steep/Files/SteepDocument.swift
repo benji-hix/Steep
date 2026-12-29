@@ -1,5 +1,6 @@
 // Sources/Steep/Files/SteepDocument.swift
 import AppKit
+import SteepCore
 import UniformTypeIdentifiers
 
 /// One open file. The document owns its text: `textStorage` is the single
@@ -10,7 +11,7 @@ import UniformTypeIdentifiers
 /// paragraph style and colour belong to the editor, which restyles the storage
 /// when it attaches and after any wholesale replacement.
 final class SteepDocument: NSDocument, NSTextViewDelegate {
-    nonisolated static let markdownType = UTType(importedAs: "net.daringfireball.markdown")
+    nonisolated static let markdownType = DocumentCodec.markdownType
 
     let textStorage = NSTextStorage()
 
