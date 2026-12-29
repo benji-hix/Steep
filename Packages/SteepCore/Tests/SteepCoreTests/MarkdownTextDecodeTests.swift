@@ -1,6 +1,5 @@
-// Tests/SteepTests/MarkdownTextDecodeTests.swift
 import XCTest
-@testable import Steep
+@testable import SteepCore
 
 final class MarkdownTextDecodeTests: XCTestCase {
 

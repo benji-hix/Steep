@@ -7,7 +7,8 @@ AppKit `NSDocument` shell around an `NSTextView` on TextKit 2: the document owns
 storage, window controllers build the windows, `MainMenu.xib` holds the menu bar, and the
 SwiftUI views (canvas, palette, shortcut overlay, Settings) are hosted inside.
 macOS 26.0+, Swift 6 language mode, no third-party dependencies, one app target plus a hosted
-XCTest bundle. `ARCHITECTURE.md` is the design record and `DESIGN.md` the product philosophy;
+XCTest bundle, and a local Swift package, `Packages/SteepCore`, for the code the iPhone app will
+share (file format, text styling, themes, settings). `ARCHITECTURE.md` is the design record and `DESIGN.md` the product philosophy;
 read both before structural or UI work, and update `ARCHITECTURE.md` in the same change when
 the code stops matching it.
 
@@ -47,8 +48,8 @@ This repo follows the standard team flow even though it has one owner, so the ha
 
 ## Build, test, run
 
-Plain `xcodebuild` is the baseline and needs nothing else running. Verified 2026-11-21 on
-Xcode 27.2: 208 tests, 0 failures, about 25 s of test time (`TypewriterRecenterTests` is
+Plain `xcodebuild` is the baseline and needs nothing else running. Verified 2026-12-29 on
+Xcode 27.3: 142 app tests, 0 failures, about 43 s of test time (`TypewriterRecenterTests` is
 most of it; the delete-keybinding audits open a window per action).
 
 ```bash
@@ -60,6 +61,12 @@ xcodebuild -project Steep.xcodeproj -scheme Steep -configuration Debug \
 xcodebuild -project Steep.xcodeproj -scheme Steep \
   -destination 'platform=macOS' -derivedDataPath $DD test
 # one class: append  -only-testing:SteepTests/SteepDocumentTests
+
+# the shared code: 108 tests, about a second, without launching Steep
+(cd Packages/SteepCore && swift test)
+# and that it still compiles for the iPhone
+(cd Packages/SteepCore && xcodebuild -scheme SteepCore \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath $DD-ios build)
 
 open -n $DD/Build/Products/Debug/Steep.app
 ```
@@ -144,4 +151,6 @@ UIKit-only names compile on macOS and are never called.
   boundaries (file I/O, user input).
 - Decision-shaped editor logic (geometry, normalisation, serialisation) lives in a pure type
   with value inputs and unit tests; AppKit and TextKit calls stay in the view.
-- XCTest only. There is no linter and no CI, so the two commands above are the gate.
+- XCTest only. There is no linter. GitHub runs the shared code's tests and its iPhone build
+  on every pull request; the app's own suite needs the owner's Mac, so run it before asking for
+  review.

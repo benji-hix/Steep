@@ -1,0 +1,28 @@
+name: Shared code
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch replaces the run it makes out of date.
+concurrency:
+  group: shared-code-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on Mac, build for iPhone
+    # GitHub's image with Xcode 27; `macos-latest` still defaults to Xcode 26.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Packages/SteepCore
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+      - run: xcodebuild -scheme SteepCore -destination 'generic/platform=iOS Simulator' build

@@ -1,6 +1,5 @@
-// Tests/SteepTests/TypewriterScrollTests.swift
 import XCTest
-@testable import Steep
+@testable import SteepCore
 
 /// Characterization of the typewriter-scroll decision math, extracted from
 /// ZenTextView. Constants under test: paragraph placement at 45% of the

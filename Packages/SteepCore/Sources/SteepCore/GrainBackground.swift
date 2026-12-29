@@ -2,18 +2,22 @@ import SwiftUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-struct GrainBackground: View {
-    let themeStore: ThemeStore
+public struct GrainBackground: View {
+    private let themeStore: ThemeStore
 
-    @State private var grainImage: NSImage?
+    @State private var grainImage: PlatformImage?
 
     private var theme: Theme { themeStore.current }
     private var previous: Theme { themeStore.previous }
     private var progress: Double { themeStore.transitionProgress }
 
-    var body: some View {
+    public init(themeStore: ThemeStore) {
+        self.themeStore = themeStore
+    }
+
+    public var body: some View {
         ZStack {
-            Color(nsColor: themeStore.displayedBackgroundColor)
+            Color(platformColor: themeStore.displayedBackgroundColor)
                 .ignoresSafeArea()
 
             // Cross-fade gradient overlays (light themes have a vignette, dark
@@ -42,19 +46,19 @@ struct GrainBackground: View {
         .task { grainImage = await Self.grain.value }
     }
 
-    private func grainLayer(_ grain: NSImage, for theme: Theme, opacity: Double) -> some View {
-        Image(nsImage: grain)
+    private func grainLayer(_ grain: PlatformImage, for theme: Theme, opacity: Double) -> some View {
+        Image(platformImage: grain)
             .resizable(resizingMode: .tile)
             .opacity(0.055 * opacity)
             .blendMode(theme.grainIsLight ? .screen : .multiply)
     }
 
     /// The same noise for every theme and window, so it is made once.
-    private static let grain = Task.detached(priority: .userInitiated) { () -> NSImage? in
+    private static let grain = Task.detached(priority: .userInitiated) { () -> PlatformImage? in
         let size = CGSize(width: 512, height: 512)
         guard let output = CIFilter(name: "CIRandomGenerator")?.outputImage else { return nil }
         let cropped = output.cropped(to: CGRect(origin: .zero, size: size))
         guard let cgImage = CIContext().createCGImage(cropped, from: cropped.extent) else { return nil }
-        return NSImage(cgImage: cgImage, size: size)
+        return makePlatformImage(cgImage, size: size)
     }
 }

@@ -1,9 +1,9 @@
 import XCTest
 import UniformTypeIdentifiers
-@testable import Steep
+@testable import SteepCore
 
 final class DocumentCodecTests: XCTestCase {
-    private var markdown: UTType { SteepDocument.markdownType }
+    private var markdown: UTType { DocumentCodec.markdownType }
 
     private func decode(_ string: String, as type: UTType? = nil) throws -> DocumentCodec.Decoded {
         try DocumentCodec.decode(Data(string.utf8), as: type ?? markdown)

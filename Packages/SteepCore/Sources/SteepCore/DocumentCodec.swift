@@ -1,14 +1,18 @@
-// Sources/Steep/Files/DocumentCodec.swift
 import Foundation
 import UniformTypeIdentifiers
 
 /// How a file's bytes are laid out around its text: kept from the read so the
 /// save writes them back the same way.
-struct TextFileFormat: Equatable {
-    enum LineEnding: Equatable { case lf, crlf }
+public struct TextFileFormat: Equatable, Sendable {
+    public enum LineEnding: Equatable, Sendable { case lf, crlf }
 
-    var hasBOM = false
-    var lineEnding = LineEnding.lf
+    public var hasBOM: Bool
+    public var lineEnding: LineEnding
+
+    public init(hasBOM: Bool = false, lineEnding: LineEnding = .lf) {
+        self.hasBOM = hasBOM
+        self.lineEnding = lineEnding
+    }
 }
 
 /// Bytes ↔ styled runs for both document types. UTF-8 only.
@@ -19,16 +23,18 @@ struct TextFileFormat: Equatable {
 /// `_x_`), mixed line endings and some emphasis the encoder cannot express all
 /// fail that check, and the document protects such files from being
 /// overwritten.
-enum DocumentCodec {
-    struct Decoded {
-        var runs: [StyledRun]
-        var format: TextFileFormat
-        var isLossless: Bool
+public enum DocumentCodec {
+    public struct Decoded: Sendable {
+        public var runs: [StyledRun]
+        public var format: TextFileFormat
+        public var isLossless: Bool
     }
+
+    public static let markdownType = UTType(importedAs: "net.daringfireball.markdown")
 
     private static let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
 
-    static func decode(_ data: Data, as type: UTType) throws -> Decoded {
+    public static func decode(_ data: Data, as type: UTType) throws -> Decoded {
         let hasBOM = data.starts(with: bom)
         guard let raw = String(validating: data.dropFirst(hasBOM ? bom.count : 0), as: UTF8.self) else {
             throw notUTF8Error
@@ -47,7 +53,7 @@ enum DocumentCodec {
                        isLossless: encode(runs, as: type, format: format) == data)
     }
 
-    static func encode(_ runs: [StyledRun], as type: UTType, format: TextFileFormat) -> Data {
+    public static func encode(_ runs: [StyledRun], as type: UTType, format: TextFileFormat) -> Data {
         var text = isMarkdown(type) ? MarkdownText.encode(runs: runs) : runs.map(\.text).joined()
         // Pasted text can carry its own CRs; the file gets one line-ending style.
         text = normalizingLineEndings(text)
@@ -66,7 +72,7 @@ enum DocumentCodec {
     ])
 
     private static func isMarkdown(_ type: UTType) -> Bool {
-        type.conforms(to: SteepDocument.markdownType)
+        type.conforms(to: markdownType)
     }
 
     private static func normalizingLineEndings(_ text: String) -> String {

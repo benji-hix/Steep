@@ -1,9 +1,9 @@
 import Foundation
 
-enum ColumnWidth: String, CaseIterable, Codable {
+public enum ColumnWidth: String, CaseIterable, Codable, Sendable {
     case narrow, medium, wide
 
-    var maxPoints: CGFloat {
+    public var maxPoints: CGFloat {
         switch self {
         case .narrow: return 560
         case .medium: return 680
@@ -12,28 +12,28 @@ enum ColumnWidth: String, CaseIterable, Codable {
     }
 }
 
-enum NewDocumentType: String, CaseIterable, Codable {
+public enum NewDocumentType: String, CaseIterable, Codable, Sendable {
     case markdown, plainText
 }
 
 @Observable
 @MainActor
-final class PreferencesStore {
+public final class PreferencesStore {
     private let defaults: UserDefaults
     private var _fontSize: Int
     private var _shortcutsAutoDismissDelay: Int
 
-    var newDocumentType: NewDocumentType {
+    public var newDocumentType: NewDocumentType {
         didSet { defaults.set(newDocumentType.rawValue, forKey: Keys.newDocumentType) }
     }
 
     /// Stored inverted, as the *suppress* flag NSAlert's suppression button
     /// once wrote directly. Settings shows the positive sense.
-    var warnBeforeFlatteningFormatting: Bool {
+    public var warnBeforeFlatteningFormatting: Bool {
         didSet { defaults.set(!warnBeforeFlatteningFormatting, forKey: Keys.suppressFlattenWarning) }
     }
 
-    var fontSize: Int {
+    public var fontSize: Int {
         get { _fontSize }
         set {
             let clamped = min(28, max(12, newValue))
@@ -42,21 +42,21 @@ final class PreferencesStore {
         }
     }
 
-    var lineHeightMultiple: Double {
+    public var lineHeightMultiple: Double {
         didSet { defaults.set(lineHeightMultiple, forKey: Keys.lineHeight) }
     }
-    var columnWidth: ColumnWidth {
+    public var columnWidth: ColumnWidth {
         didSet { defaults.set(columnWidth.rawValue, forKey: Keys.columnWidth) }
     }
-    var scrollSpeed: Double {
+    public var scrollSpeed: Double {
         didSet { defaults.set(scrollSpeed, forKey: Keys.scrollSpeed) }
     }
 
-    var shortcutsAutoDismissEnabled: Bool {
+    public var shortcutsAutoDismissEnabled: Bool {
         didSet { defaults.set(shortcutsAutoDismissEnabled, forKey: Keys.shortcutsAutoDismissEnabled) }
     }
 
-    var shortcutsAutoDismissDelay: Int {
+    public var shortcutsAutoDismissDelay: Int {
         get { _shortcutsAutoDismissDelay }
         set {
             let clamped = Self.clampedDismissDelay(newValue)
@@ -65,7 +65,7 @@ final class PreferencesStore {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let rawFontSize = defaults.object(forKey: Keys.fontSize) != nil
             ? defaults.integer(forKey: Keys.fontSize) : 18
@@ -113,7 +113,7 @@ final class PreferencesStore {
 }
 
 extension PreferencesStore {
-    func setFontSize(_ size: Int) {
+    public func setFontSize(_ size: Int) {
         fontSize = size  // clamping happens in the setter
     }
 }

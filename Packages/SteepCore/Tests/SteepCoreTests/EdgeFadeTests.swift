@@ -1,6 +1,5 @@
-// Tests/SteepTests/EdgeFadeTests.swift
 import XCTest
-@testable import Steep
+@testable import SteepCore
 
 /// These assert the *structure* of the fade, never a particular depth.
 /// `clearLines` and `fadeLines` are taste values that get tuned by eye against a
@@ -9,6 +8,11 @@ import XCTest
 /// so the suite stays green at any setting and still fails on a real defect —
 /// inverted stops, a vanished writing area, depth that drifts with type size.
 final class EdgeFadeTests: XCTestCase {
+    override class func setUp() {
+        super.setUp()
+        SteepFont.register()
+    }
+
     /// The app's own defaults: 18pt Crimson Pro at 1.6 line spacing.
     private var line: CGFloat { EdgeFade.lineHeight(fontSize: 18, lineHeightMultiple: 1.6) }
 

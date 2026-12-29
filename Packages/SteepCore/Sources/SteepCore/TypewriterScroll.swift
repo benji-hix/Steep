@@ -1,18 +1,28 @@
-// Sources/Steep/Editor/TypewriterScroll.swift
 import Foundation
 
 /// The typewriter-mode scroll decision, separated from TextKit so it can be
 /// tested as plain geometry. All Y values share the text view's coordinate
 /// space (container coordinates plus inset).
-enum TypewriterScroll {
-    struct Input {
-        var caretMinY: CGFloat
-        var caretMaxY: CGFloat
-        var paragraphMidY: CGFloat
-        var paragraphOffset: Int
-        var anchoredParagraphOffset: Int?
-        var viewportY: CGFloat
-        var viewportHeight: CGFloat
+public enum TypewriterScroll {
+    public struct Input: Sendable {
+        public var caretMinY: CGFloat
+        public var caretMaxY: CGFloat
+        public var paragraphMidY: CGFloat
+        public var paragraphOffset: Int
+        public var anchoredParagraphOffset: Int?
+        public var viewportY: CGFloat
+        public var viewportHeight: CGFloat
+
+        public init(caretMinY: CGFloat, caretMaxY: CGFloat, paragraphMidY: CGFloat, paragraphOffset: Int,
+                    anchoredParagraphOffset: Int?, viewportY: CGFloat, viewportHeight: CGFloat) {
+            self.caretMinY = caretMinY
+            self.caretMaxY = caretMaxY
+            self.paragraphMidY = paragraphMidY
+            self.paragraphOffset = paragraphOffset
+            self.anchoredParagraphOffset = anchoredParagraphOffset
+            self.viewportY = viewportY
+            self.viewportHeight = viewportHeight
+        }
     }
 
     /// Desired clip-view bounds origin Y, or nil for "don't scroll".
@@ -26,7 +36,7 @@ enum TypewriterScroll {
     ///    central deadzone (middle 40%); otherwise scroll just enough to
     ///    return it to the opposite deadzone edge — the typewriter
     ///    "page flip" without per-keystroke drift.
-    static func target(for input: Input) -> CGFloat? {
+    public static func target(for input: Input) -> CGFloat? {
         let h = input.viewportHeight
 
         if input.anchoredParagraphOffset != input.paragraphOffset {
@@ -59,7 +69,7 @@ enum TypewriterScroll {
     /// is going while a scroll is under way, otherwise from where it is. A
     /// remembered target is not enough, because the reader may have scrolled
     /// away since.
-    static func needsScroll(to target: CGFloat, viewportY: CGFloat, inFlightTarget: CGFloat?) -> Bool {
+    public static func needsScroll(to target: CGFloat, viewportY: CGFloat, inFlightTarget: CGFloat?) -> Bool {
         abs(target - (inFlightTarget ?? viewportY)) >= 0.5
     }
 }

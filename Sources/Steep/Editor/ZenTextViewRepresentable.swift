@@ -1,5 +1,6 @@
 // Sources/Steep/Editor/ZenTextViewRepresentable.swift
 import AppKit
+import SteepCore
 import SwiftUI
 
 /// Hosts the editor for one document. The document's text storage is the

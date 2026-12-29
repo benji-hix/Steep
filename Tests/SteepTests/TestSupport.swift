@@ -1,5 +1,6 @@
 // Tests/SteepTests/TestSupport.swift
 import AppKit
+import SteepCore
 import XCTest
 import UniformTypeIdentifiers
 @testable import Steep

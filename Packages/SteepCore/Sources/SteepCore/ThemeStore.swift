@@ -1,17 +1,16 @@
-import AppKit
-import Foundation
+import SwiftUI
 import Observation
 
 @Observable
 @MainActor
-final class ThemeStore {
-    private(set) var current: Theme
-    private(set) var previous: Theme
+public final class ThemeStore {
+    public private(set) var current: Theme
+    public private(set) var previous: Theme
     /// The two themes ⌘⇧D switches between. Always distinct, and `current` is
     /// always one of them.
-    private(set) var pair: [Theme]
+    public private(set) var pair: [Theme]
     /// 0 = fully on `previous`, 1 = fully on `current`. Eased.
-    private(set) var transitionProgress: Double = 1.0
+    public private(set) var transitionProgress: Double = 1.0
 
     private let defaults: UserDefaults
     private let key = "steep.theme"
@@ -19,7 +18,7 @@ final class ThemeStore {
     private let transitionDuration: TimeInterval = 1.5
     private var animationTask: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let savedPair = (defaults.stringArray(forKey: pairKey) ?? []).compactMap(Theme.init(rawValue:))
         let pair = savedPair.count == 2 && savedPair[0] != savedPair[1] ? savedPair : [.jasmine, .oolong]
@@ -30,13 +29,13 @@ final class ThemeStore {
         self.previous = initial
     }
 
-    func toggle() {
+    public func toggle() {
         set(current == pair[0] ? pair[1] : pair[0])
     }
 
     /// Puts `theme` in one of the two slots and shows it. Choosing the theme
     /// the other slot holds swaps the two.
-    func choose(_ theme: Theme, forSlot slot: Int) {
+    public func choose(_ theme: Theme, forSlot slot: Int) {
         if pair[1 - slot] == theme {
             pair.swapAt(0, 1)
         } else {
@@ -83,36 +82,36 @@ final class ThemeStore {
 
     // MARK: - Interpolated Colors
 
-    var displayedBackgroundColor: NSColor {
+    public var displayedBackgroundColor: PlatformColor {
         Self.lerp(previous.backgroundColor, current.backgroundColor, transitionProgress)
     }
 
-    var displayedTextColor: NSColor {
+    public var displayedTextColor: PlatformColor {
         Self.lerp(previous.textColor, current.textColor, transitionProgress)
     }
 
-    var displayedCursorColor: NSColor {
+    public var displayedCursorColor: PlatformColor {
         Self.lerp(previous.cursorColor, current.cursorColor, transitionProgress)
     }
 
-    var displayedSelectionColor: NSColor {
+    public var displayedSelectionColor: PlatformColor {
         Self.lerp(previous.selectionColor, current.selectionColor, transitionProgress)
     }
 
-    /// Linearly interpolate between two NSColors in sRGB. Public so other
+    /// Linearly interpolate between two colours in sRGB. Public so other
     /// views (e.g. the shortcuts panel) can ride the same transition.
-    static func interpolate(_ a: NSColor, _ b: NSColor, _ t: Double) -> NSColor {
+    public static func interpolate(_ a: PlatformColor, _ b: PlatformColor, _ t: Double) -> PlatformColor {
         lerp(a, b, t)
     }
 
-    private static func lerp(_ a: NSColor, _ b: NSColor, _ t: Double) -> NSColor {
-        let aRGB = a.usingColorSpace(.sRGB) ?? a
-        let bRGB = b.usingColorSpace(.sRGB) ?? b
+    private static func lerp(_ a: PlatformColor, _ b: PlatformColor, _ t: Double) -> PlatformColor {
+        let aRGB = a.srgbComponents
+        let bRGB = b.srgbComponents
         let f = CGFloat(t)
-        let r  = aRGB.redComponent   + (bRGB.redComponent   - aRGB.redComponent)   * f
-        let g  = aRGB.greenComponent + (bRGB.greenComponent - aRGB.greenComponent) * f
-        let bl = aRGB.blueComponent  + (bRGB.blueComponent  - aRGB.blueComponent)  * f
-        let al = aRGB.alphaComponent + (bRGB.alphaComponent - aRGB.alphaComponent) * f
-        return NSColor(srgbRed: r, green: g, blue: bl, alpha: al)
+        let r  = aRGB.red   + (bRGB.red   - aRGB.red)   * f
+        let g  = aRGB.green + (bRGB.green - aRGB.green) * f
+        let bl = aRGB.blue  + (bRGB.blue  - aRGB.blue)  * f
+        let al = aRGB.alpha + (bRGB.alpha - aRGB.alpha) * f
+        return PlatformColor(srgbRed: r, green: g, blue: bl, alpha: al)
     }
 }

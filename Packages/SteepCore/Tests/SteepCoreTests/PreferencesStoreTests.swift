@@ -1,5 +1,5 @@
 import XCTest
-@testable import Steep
+@testable import SteepCore
 
 @MainActor
 final class PreferencesStoreTests: XCTestCase {

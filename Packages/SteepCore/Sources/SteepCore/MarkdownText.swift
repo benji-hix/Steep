@@ -1,11 +1,10 @@
-// Sources/Steep/Editor/MarkdownText.swift
 import Foundation
 
 /// Markdown (de)serialization for the document layer. Storage format only —
 /// the user always sees rendered styles, never syntax. Only bold and italic
 /// exist in this dialect; underline is dropped by design (markdown cannot
 /// express it).
-enum MarkdownText {
+public enum MarkdownText {
 
     /// Characters that can open an inline construct under AttributedString's
     /// inline-only markdown parsing (emphasis, code spans, links, raw HTML,
@@ -13,7 +12,7 @@ enum MarkdownText {
     /// round-trips verbatim.
     private static let escapables: Set<Character> = ["\\", "*", "_", "`", "[", "<", "~"]
 
-    static func encode(runs: [StyledRun]) -> String {
+    public static func encode(runs: [StyledRun]) -> String {
         var out = ""
         for styledRun in runs {
             // CommonMark emphasis does not survive a line break; close the
@@ -75,7 +74,7 @@ enum MarkdownText {
     /// emphasis arrives as presentation intents, which map straight onto
     /// StyledRun flags. A file that fails to parse is treated as plain text
     /// rather than rejected — this is a boundary, not a validator.
-    static func decode(_ markdown: String) -> [StyledRun] {
+    public static func decode(_ markdown: String) -> [StyledRun] {
         let normalized = markdown
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")

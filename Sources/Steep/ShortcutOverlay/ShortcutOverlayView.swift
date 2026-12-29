@@ -1,4 +1,5 @@
 // Sources/Steep/ShortcutOverlay/ShortcutOverlayView.swift
+import SteepCore
 import SwiftUI
 
 struct ShortcutOverlayView: View {

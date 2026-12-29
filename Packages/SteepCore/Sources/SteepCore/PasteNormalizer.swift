@@ -1,10 +1,15 @@
-// Sources/Steep/Editor/PasteNormalizer.swift
-import AppKit
+import SwiftUI
 
-struct StyledRun: Equatable {
-    var text: String
-    var bold: Bool
-    var italic: Bool
+public struct StyledRun: Equatable, Sendable {
+    public var text: String
+    public var bold: Bool
+    public var italic: Bool
+
+    public init(text: String, bold: Bool, italic: Bool) {
+        self.text = text
+        self.bold = bold
+        self.italic = italic
+    }
 }
 
 extension [StyledRun] {
@@ -30,32 +35,32 @@ extension StyledRun {
     ///
     /// Faces are recognised by font name, not traits: only the app's own
     /// faces count, which is what the storage holds.
-    static func runs(in attributed: NSAttributedString) -> [StyledRun] {
+    public static func runs(in attributed: NSAttributedString) -> [StyledRun] {
         guard attributed.length > 0 else { return [] }
         let nsString = attributed.string as NSString
         var runs: [StyledRun] = []
         attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) { value, range, _ in
-            let font = value as? NSFont
+            let font = value as? PlatformFont
             runs.append(nsString.substring(with: range), bold: isBold(font), italic: isItalic(font))
         }
         return runs
     }
 
-    static func isBold(_ font: NSFont?) -> Bool {
+    public static func isBold(_ font: PlatformFont?) -> Bool {
         guard let name = font?.fontName else { return false }
         return name == SteepFont.bold || name == SteepFont.boldItalic
     }
 
-    static func isItalic(_ font: NSFont?) -> Bool {
+    public static func isItalic(_ font: PlatformFont?) -> Bool {
         guard let name = font?.fontName else { return false }
         return name == SteepFont.italic || name == SteepFont.boldItalic
     }
 }
 
-enum PasteNormalizer {
+public enum PasteNormalizer {
 
     /// Canonical mapping from bold/italic flags to a SteepFont face name.
-    static func fontName(bold: Bool, italic: Bool) -> String {
+    public static func fontName(bold: Bool, italic: Bool) -> String {
         switch (bold, italic) {
         case (true,  true):  return SteepFont.boldItalic
         case (true,  false): return SteepFont.bold
@@ -67,7 +72,7 @@ enum PasteNormalizer {
     /// Stage 1: classify the source into flag-only runs. Keeps only
     /// bold/italic, drops every other attribute by construction, strips
     /// leading tabs/spaces at each line start, and normalizes CR/CRLF to LF.
-    static func styledRuns(from source: NSAttributedString) -> [StyledRun] {
+    public static func styledRuns(from source: NSAttributedString) -> [StyledRun] {
         var runs: [StyledRun] = []
         var atLineStart = true
 
@@ -75,9 +80,9 @@ enum PasteNormalizer {
         let nsString = source.string as NSString
 
         source.enumerateAttributes(in: full, options: []) { attrs, range, _ in
-            let traits = (attrs[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
-            let bold = traits.contains(.bold)
-            let italic = traits.contains(.italic)
+            let font = attrs[.font] as? PlatformFont
+            let bold = font?.hasBoldTrait ?? false
+            let italic = font?.hasItalicTrait ?? false
 
             for ch in nsString.substring(with: range) {
                 switch ch {
@@ -102,16 +107,16 @@ enum PasteNormalizer {
     /// Stage 2: rebuild an attributed string from flag-only runs, using the
     /// editor's current typing attributes as the base. Overrides only `.font`
     /// (the matching SteepFont face at the base size).
-    static func attributedString(runs: [StyledRun],
+    public static func attributedString(runs: [StyledRun],
                                  baseAttributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
-        let size = (baseAttributes[.font] as? NSFont)?.pointSize ?? 18
+        let size = (baseAttributes[.font] as? PlatformFont)?.pointSize ?? 18
         let result = NSMutableAttributedString()
 
         for run in runs {
             let name = fontName(bold: run.bold, italic: run.italic)
-            let font = NSFont(name: name, size: size)
-                ?? NSFont(name: SteepFont.regular, size: size)
-                ?? NSFont.systemFont(ofSize: size)
+            let font = PlatformFont(name: name, size: size)
+                ?? PlatformFont(name: SteepFont.regular, size: size)
+                ?? PlatformFont.systemFont(ofSize: size)
 
             var attrs = baseAttributes
             attrs[.font] = font
