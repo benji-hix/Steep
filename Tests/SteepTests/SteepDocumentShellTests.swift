@@ -254,6 +254,23 @@ final class SteepDocumentShellTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === other)
     }
 
+    /// TextKit estimates the height of text it has not laid out. A jump deep
+    /// into a long file aimed at the estimate and stopped screens away.
+    func testAFarJumpEndsWithTheCaretInView() throws {
+        let paragraph = "The quick brown fox jumps over the lazy dog while the kettle warms and the leaves open slowly in the cup, and nobody is in a hurry to pour it."
+        let (doc, tv) = try openInWindow((1...200).map { "\($0). \(paragraph)" }.joined(separator: "\n\n"))
+        doc.windowControllers.first?.window?.orderFrontRegardless()
+        tv.scrollSpeed = 2
+        spinRunLoop(0.3)
+        tv.setSelectedRange(NSRange(location: tv.string.utf16.count - 400, length: 0))
+        spinRunLoop(2.5)
+
+        let clip = try XCTUnwrap(tv.enclosingScrollView?.contentView)
+        let caret = try XCTUnwrap(tv.currentCursorBarRect())
+        let place = (caret.midY - tv.currentScrollTarget) / clip.bounds.height
+        XCTAssertTrue((0.15...0.85).contains(place), "caret at \(place) of the viewport")
+    }
+
     // MARK: - Undo and the current look
 
     /// Undo brings text back as it looked when it was deleted. After a theme

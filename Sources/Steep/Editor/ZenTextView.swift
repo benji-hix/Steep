@@ -314,14 +314,24 @@ final class ZenTextView: NSTextView {
     /// view's bounds origin. A target the page is already at, or already on
     /// its way to, is a no-op.
     private func recenter(animated: Bool) {
-        guard let scrollView = enclosingScrollView else { return }
         // Active selection ranges shouldn't move the viewport — ⌘A,
         // shift-arrow, drag-select would otherwise jump us.
         if selectedRange().length > 0 { return }
         guard let target = caretCenterTargetY() else { return }
 
+        scroll(to: target, animated: animated, correctionsLeft: 3)
+    }
+
+    private func scroll(to target: CGFloat, animated: Bool, correctionsLeft: Int) {
+        guard let scrollView = enclosingScrollView else { return }
+        let caret = selectedRange()
+        let intended = caretMidY().map { $0 - target }
+
         if !animated {
             snap(to: target)
+            DispatchQueue.main.async { [weak self] in
+                self?.correctLanding(of: caret, intended: intended, animated: false, left: correctionsLeft)
+            }
             return
         }
 
@@ -348,9 +358,22 @@ final class ZenTextView: NSTextView {
             MainActor.assumeIsolated {
                 guard let self, self.scrollCount == thisScroll else { return }
                 self.isScrolling = false
+                self.correctLanding(of: caret, intended: intended, animated: true, left: correctionsLeft)
             }
         })
         scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    /// TextKit 2 only estimates the height of text it has not laid out, so a
+    /// jump or a reload deep in a long file aims at a guess, and the caret's
+    /// line moves once the text around it is real. Look again on arrival. Small
+    /// differences are left alone, so ordinary typing never scrolls twice.
+    private func correctLanding(of caret: NSRange, intended: CGFloat?, animated: Bool, left: Int) {
+        guard left > 0, let intended, !isScrolling, !isLiveScrolling, selectedRange() == caret,
+              let clip = enclosingScrollView?.contentView, let caretY = caretMidY(),
+              abs(caretY - clip.bounds.origin.y - intended) > clip.bounds.height * 0.1 else { return }
+        // To the place in the window already chosen, not a fresh decision.
+        scroll(to: max(0, (caretY - intended).rounded()), animated: animated, correctionsLeft: left - 1)
     }
 
     /// Puts the viewport at `y` at once, replacing any scroll still under way.
