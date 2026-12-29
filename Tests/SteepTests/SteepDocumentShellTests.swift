@@ -271,6 +271,35 @@ final class SteepDocumentShellTests: XCTestCase {
         XCTAssertTrue((0.15...0.85).contains(place), "caret at \(place) of the viewport")
     }
 
+    /// The same estimates mislead a text size change near the end of a long
+    /// file. Nothing here forces layout, since that would hide the problem.
+    func testATextSizeChangeDeepInALongFileKeepsTheCaretInPlace() throws {
+        let paragraph = "The quick brown fox jumps over the lazy dog while the kettle warms and the leaves open slowly in the cup, and nobody is in a hurry to pour it."
+        let (doc, tv) = try openInWindow((1...200).map { "\($0). \(paragraph)" }.joined(separator: "\n\n"))
+        let window = try XCTUnwrap(doc.windowControllers.first?.window)
+        window.orderFrontRegardless()
+        spinRunLoop(0.3)
+        tv.setSelectedRange(NSRange(location: tv.string.utf16.count - 400, length: 0))
+        // A resize goes to the caret without an animation, which would not
+        // finish while the display sleeps.
+        window.setContentSize(NSSize(width: window.frame.width, height: window.frame.height + 40))
+        spinRunLoop(0.5)
+
+        let clip = try XCTUnwrap(tv.enclosingScrollView?.contentView)
+        // The page itself, not `currentScrollTarget`: AppKit also moves it to
+        // hold the text still when layout revises the estimates.
+        func place() throws -> CGFloat {
+            (try XCTUnwrap(tv.currentCursorBarRect()).midY - clip.bounds.origin.y) / clip.bounds.height
+        }
+        let before = try place()
+        XCTAssertTrue((0.15...0.85).contains(before), "starts at \(before)")
+        for size: CGFloat in [22, 26, 30] {
+            tv.applyFont(size: size, lineHeightMultiple: 1.6)
+            spinRunLoop(0.5)
+            XCTAssertEqual(try place(), before, accuracy: 0.12, "at size \(size)")
+        }
+    }
+
     // MARK: - Undo and the current look
 
     /// Undo brings text back as it looked when it was deleted. After a theme

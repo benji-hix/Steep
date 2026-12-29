@@ -270,6 +270,9 @@ final class ZenTextView: NSTextView {
         invalidateScrollAnchor()
         updateTypewriterInsets()
         recenter(animated: false)
+        // The text moved without an edit; the drawn caret would only follow at
+        // the next blink.
+        resetCursorBlink()
     }
 
 
@@ -324,6 +327,7 @@ final class ZenTextView: NSTextView {
 
     private func scroll(to target: CGFloat, animated: Bool, correctionsLeft: Int) {
         guard let scrollView = enclosingScrollView else { return }
+        makeRoom(for: target)
         let caret = selectedRange()
         let intended = caretMidY().map { $0 - target }
 
@@ -374,10 +378,23 @@ final class ZenTextView: NSTextView {
     /// differences are left alone, so ordinary typing never scrolls twice.
     private func correctLanding(of caret: NSRange, intended: CGFloat?, animated: Bool, left: Int) {
         guard left > 0, let intended, !isScrolling, !isLiveScrolling, selectedRange() == caret,
-              let clip = enclosingScrollView?.contentView, let caretY = caretMidY(),
+              let clip = enclosingScrollView?.contentView else { return }
+        // Whether the viewport has been laid out by now is a race. Unless it
+        // has, the caret still measures as the guess and the check passes.
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
+        guard let caretY = caretMidY(),
               abs(caretY - clip.bounds.origin.y - intended) > clip.bounds.height * 0.1 else { return }
         // To the place in the window already chosen, not a fresh decision.
         scroll(to: max(0, (caretY - intended).rounded()), animated: animated, correctionsLeft: left - 1)
+    }
+
+    /// The view grows to fit its text on the next layout pass, and until then
+    /// the clip view stops at the old bottom edge, which after a restyle or a
+    /// resize can be screens short of the caret.
+    private func makeRoom(for y: CGFloat) {
+        guard let clip = enclosingScrollView?.contentView else { return }
+        let needed = y + clip.bounds.height
+        if needed > frame.height { setFrameSize(NSSize(width: frame.width, height: needed)) }
     }
 
     /// Puts the viewport at `y` at once, replacing any scroll still under way.

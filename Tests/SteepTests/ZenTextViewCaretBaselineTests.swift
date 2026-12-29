@@ -94,6 +94,22 @@ final class ZenTextViewCaretBaselineTests: XCTestCase {
         XCTAssertNotNil(textView.displayedCursorFrame)
     }
 
+    // MARK: - A resize moves the drawn caret
+
+    /// Full screen moves the text at once. The drawn caret used to stay behind
+    /// until the next blink.
+    func testTheDrawnCaretFollowsAResize() throws {
+        textView.insertText("words", replacementRange: NSRange(location: 0, length: 0))
+        let before = try XCTUnwrap(textView.displayedCursorFrame)
+        let window = try XCTUnwrap(textView.window)
+
+        window.setContentSize(NSSize(width: window.frame.width, height: window.frame.height + 300))
+
+        let drawn = try XCTUnwrap(textView.displayedCursorFrame)
+        XCTAssertNotEqual(drawn, before, "the resize should move the caret")
+        XCTAssertEqual(drawn, textView.currentCursorBarRect())
+    }
+
     // MARK: - A font-size change moves the drawn caret
 
     // ⌘+/⌘− restyle the storage without an edit or a selection change, so

@@ -186,4 +186,32 @@ final class TypewriterRecenterTests: XCTestCase {
 
         XCTAssertEqual(try caretPercentOfTargetViewport(), before, accuracy: 3)
     }
+
+    /// Entering full screen resizes the viewport more than once in a turn. The
+    /// check after the first size must not pull the page back to its place for
+    /// that size. The last check wins either way, so this watches every
+    /// position on the way, not only the final one.
+    func testTwoResizesInOneTurnNeverMoveTheCaretAway() throws {
+        for i in 1...40 { typeLine("line \(i)\n", cadence: 0.02) }
+        pump(1)
+        window.setContentSize(NSSize(width: 500, height: 250))
+        window.setContentSize(NSSize(width: 500, height: 900))
+        XCTAssertEqual(scrollView.contentView.bounds.height, 900, accuracy: 1)
+
+        let clip = scrollView.contentView
+        let caretY = try XCTUnwrap(textView.currentCursorBarRect()).midY
+        let start = clip.bounds.origin.y
+        var visited = [start]
+        clip.postsBoundsChangedNotifications = true
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
+        ) { _ in MainActor.assumeIsolated { visited.append(clip.bounds.origin.y) } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        pump(0.5)
+
+        XCTAssertEqual((caretY - start) / 900, 0.5, accuracy: 0.1)
+        for y in visited {
+            XCTAssertEqual(y, start, accuracy: 90, "the page went through \(visited)")
+        }
+    }
 }
