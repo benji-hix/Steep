@@ -20,6 +20,7 @@
 		2C4BAE4B8046304AB406B18D /* MarkdownTextEncodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADE6806406336DDEDA6B270C /* MarkdownTextEncodeTests.swift */; };
 		323679B9FBA0812F915F23B2 /* SettingsMigration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4F6ACA0AA5E548F0DBFA56 /* SettingsMigration.swift */; };
 		3295112FAA9CD98342E09A3C /* CanvasUIState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43BE97510C60E4F0D43DF32 /* CanvasUIState.swift */; };
+		36D35C439345C4DC618D0914 /* FormatMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 948C963741C7AD86867ADAC0 /* FormatMenuTests.swift */; };
 		36EEF5248448BE30D07BDC45 /* SettingsWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DCBA414A13670ABBBC0C4D9 /* SettingsWindowTests.swift */; };
 		3819DCCCDBC61192ED7A110A /* TypewriterRecenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE55406490388A5137B230C4 /* TypewriterRecenterTests.swift */; };
 		38EECBDB45027AF688B765C2 /* SteepDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CBB243D7947E333989D2421 /* SteepDocumentTests.swift */; };
@@ -32,6 +33,7 @@
 		53CA1D64C434665A2084EFE3 /* KeybindingAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57982900E6E8B46BDE13FB /* KeybindingAction.swift */; };
 		545CDF8B4D1CF8B2B8D9DA5F /* ZenTextViewPasteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A63BCFA5EA28058F3B38706 /* ZenTextViewPasteTests.swift */; };
 		5858AF3CBC58887EEC0E8561 /* SteepDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D972FB104BB4EC7436A9E46 /* SteepDocument.swift */; };
+		59CA76C1487F6783318421E3 /* MenuShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24FE6D9D720B1D4386448FE /* MenuShortcut.swift */; };
 		5D5C35697B4A6496EB9B1351 /* SteepDocumentController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD850F8FD6B5ABE336140D5 /* SteepDocumentController.swift */; };
 		5D83BAC31CD47CF5974B1873 /* ThemeStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CF784A87F1E8B2E102B6919 /* ThemeStoreTests.swift */; };
 		5F33E84256C0F1BA641C027B /* TypewriterScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E95C6907239CFFDE1DC385C /* TypewriterScroll.swift */; };
@@ -119,6 +121,7 @@
 		88BD96C296B80046583D857A /* CrimsonPro-MediumItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "CrimsonPro-MediumItalic.ttf"; sourceTree = "<group>"; };
 		8B57982900E6E8B46BDE13FB /* KeybindingAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeybindingAction.swift; sourceTree = "<group>"; };
 		8E7B475F8AA656FA8C3DC5E1 /* FullscreenPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullscreenPresentation.swift; sourceTree = "<group>"; };
+		948C963741C7AD86867ADAC0 /* FormatMenuTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormatMenuTests.swift; sourceTree = "<group>"; };
 		9558A5A9EA9C1A20C4DF30A1 /* KeybindingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeybindingStore.swift; sourceTree = "<group>"; };
 		9AF7303F364829506781701C /* ZenTextViewUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenTextViewUndoTests.swift; sourceTree = "<group>"; };
 		9EBA7E6FBBDD3D62049A0387 /* FontNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontNames.swift; sourceTree = "<group>"; };
@@ -141,6 +144,7 @@
 		D44B03479455B15D6157887A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		DCD850F8FD6B5ABE336140D5 /* SteepDocumentController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteepDocumentController.swift; sourceTree = "<group>"; };
 		E1B32E97D28B52E70A7234C0 /* ZenTextViewSetUpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenTextViewSetUpTests.swift; sourceTree = "<group>"; };
+		E24FE6D9D720B1D4386448FE /* MenuShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuShortcut.swift; sourceTree = "<group>"; };
 		E46D13F191A715B3F2998624 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E51D3E1A9D26E4C3F50E2193 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
 		E5CC11AC948D07B50C87B080 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -202,6 +206,7 @@
 			children = (
 				8B57982900E6E8B46BDE13FB /* KeybindingAction.swift */,
 				9558A5A9EA9C1A20C4DF30A1 /* KeybindingStore.swift */,
+				E24FE6D9D720B1D4386448FE /* MenuShortcut.swift */,
 				3389D4B6B19ED2B7E22D7962 /* ShortcutBinding.swift */,
 			);
 			path = Keybindings;
@@ -242,6 +247,7 @@
 			children = (
 				6045858B5F5846D40ADEB31B /* DocumentCodecTests.swift */,
 				4752FBD2B6158774019F6847 /* EdgeFadeTests.swift */,
+				948C963741C7AD86867ADAC0 /* FormatMenuTests.swift */,
 				1DF6CC9DD97CA74CF6A14131 /* FullscreenPresentationTests.swift */,
 				E612FA1A90E65BA98ADD956A /* KeybindingStoreTests.swift */,
 				FDEBD70A26457B328EF1F3B4 /* MarkdownTextDecodeTests.swift */,
@@ -438,6 +444,7 @@
 			files = (
 				0F1F5470C4BE595556C992DD /* DocumentCodecTests.swift in Sources */,
 				0FE521EF9370CD9F8FB9545F /* EdgeFadeTests.swift in Sources */,
+				36D35C439345C4DC618D0914 /* FormatMenuTests.swift in Sources */,
 				95076F7AE5F7E3A5B0CA9F2F /* FullscreenPresentationTests.swift in Sources */,
 				D6839904A209A997F4AF19B1 /* KeybindingStoreTests.swift in Sources */,
 				C13B2ABF28B07F730EBC57F6 /* MarkdownTextDecodeTests.swift in Sources */,
@@ -483,6 +490,7 @@
 				53CA1D64C434665A2084EFE3 /* KeybindingAction.swift in Sources */,
 				1139FE39A7C036DCE8A553F9 /* KeybindingStore.swift in Sources */,
 				05405EF0741EC27ECA61DE6C /* MarkdownText.swift in Sources */,
+				59CA76C1487F6783318421E3 /* MenuShortcut.swift in Sources */,
 				1742559451D03F4DCD5BDA38 /* PasteNormalizer.swift in Sources */,
 				F47983CF01D5F6981BBB683E /* PlainTextConversionGate.swift in Sources */,
 				C55DC066D8477F0F0121E133 /* PreferencesStore.swift in Sources */,
