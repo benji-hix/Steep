@@ -5,8 +5,9 @@ import UIKit
 /// Mac. The text view sits inside and never scrolls itself: half a display of
 /// blank space inside a UITextView makes the page jump while text is selected.
 ///
-/// Only `recenter` decides where the page goes. The other movers are the
-/// writer's finger and, while text is selected, UIKit following its far end.
+/// Only `recentre` decides where the page goes. The other movers are the
+/// writer's finger and, while text is selected, UIKit following its far end and
+/// `scrollAtEdge` when that end is dragged to the edge.
 final class PageScrollView: UIScrollView {
     let textView: PageTextView
 
@@ -39,6 +40,9 @@ final class PageScrollView: UIScrollView {
     }
     private var glide: Glide?
     private var displayLink: CADisplayLink?
+    private var edgeLink: CADisplayLink?
+    /// The end of the selection that stays put while the other is dragged.
+    private var edgeAnchor = 0
 
     init(textView: PageTextView) {
         self.textView = textView
@@ -50,6 +54,7 @@ final class PageScrollView: UIScrollView {
         scrollsToTop = false
         addSubview(textView)
         touches.onBegin = { [weak self] in self?.touchBegan() }
+        touches.onMove = { [weak self] in self?.touchMoved() }
         touches.onEnd = { [weak self] in self?.touchEnded() }
         addGestureRecognizer(touches)
         panGestureRecognizer.addTarget(self, action: #selector(dragged))
@@ -134,10 +139,60 @@ final class PageScrollView: UIScrollView {
 
     private func touchBegan() {
         if glide != nil { recentresAfterTouch = true }
+        edgeAnchor = farEnd()
         stop()
     }
 
+    private func touchMoved() {
+        guard edgeLink == nil, edgeSpeed != 0 else { return }
+        // The selection this finger is dragging may have been made by it.
+        let selection = textView.selectedRange
+        if ![selection.location, NSMaxRange(selection)].contains(edgeAnchor) { edgeAnchor = farEnd() }
+        let link = CADisplayLink(target: self, selector: #selector(scrollAtEdge))
+        link.add(to: .main, forMode: .common)
+        edgeLink = link
+    }
+
+    private func farEnd() -> Int {
+        let selection = textView.selectedRange
+        return textView.isNearerTheEnd(of: selection, touches.location(in: textView))
+            ? selection.location : NSMaxRange(selection)
+    }
+
+    /// Zero unless a finger is dragging a selection at the edge of the display.
+    private var edgeSpeed: CGFloat {
+        let panning = panGestureRecognizer.state == .began || panGestureRecognizer.state == .changed
+        guard touches.isDragging, !panning, textView.selectedRange.length > 0 else { return 0 }
+        return EdgeScroll.speed(
+            fingerY: touches.location(in: self).y - bounds.minY, viewportHeight: bounds.height
+        )
+    }
+
+    /// UIKit only does this for a text view that scrolls itself, and it moves the
+    /// selection only when the finger moves, not when the page moves under it.
+    @objc private func scrollAtEdge(_ link: CADisplayLink) {
+        let speed = edgeSpeed
+        guard speed != 0 else { return stopEdgeScroll() }
+        let y = contentOffset.y
+        let first = min(y, textView.frame.minY - EdgeScroll.zone)
+        let last = max(y, textView.frame.maxY + EdgeScroll.zone - bounds.height)
+        contentOffset.y = min(max(first, y + speed * (link.targetTimestamp - link.timestamp)), last)
+        target = contentOffset.y
+        textView.layOutVisibleText()
+        var finger = touches.location(in: textView)
+        let margin = EdgeScroll.zone / 2
+        let top = contentOffset.y - textView.frame.minY
+        finger.y = min(max(top + margin, finger.y), top + bounds.height - margin)
+        textView.select(from: edgeAnchor, to: finger)
+    }
+
+    private func stopEdgeScroll() {
+        edgeLink?.invalidate()
+        edgeLink = nil
+    }
+
     private func touchEnded() {
+        stopEdgeScroll()
         lastTouchEnd = CACurrentMediaTime()
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(settleAfterTouch), object: nil)
         perform(#selector(settleAfterTouch), with: nil, afterDelay: Self.secondTapTime)
@@ -292,9 +347,13 @@ final class PageScrollView: UIScrollView {
 /// Knows whether a finger is on the page, whatever else the finger is doing.
 private final class TouchWatcher: UIGestureRecognizer {
     private(set) var isTouching = false
+    /// Whether the finger has moved since it came down, further than a tap does.
+    private(set) var isDragging = false
+    var onMove: (() -> Void)?
     var onBegin: (() -> Void)?
     var onEnd: (() -> Void)?
     private var fingers = 0
+    private var start = CGPoint.zero
 
     init() {
         super.init(target: nil, action: nil)
@@ -306,7 +365,13 @@ private final class TouchWatcher: UIGestureRecognizer {
         fingers += touches.count
         guard !isTouching else { return }
         isTouching = true
+        start = location(in: nil)
         onBegin?()
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        let place = location(in: nil)
+        if hypot(place.x - start.x, place.y - start.y) > 10 { isDragging = true }
+        onMove?()
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
@@ -322,6 +387,7 @@ private final class TouchWatcher: UIGestureRecognizer {
     override func reset() {
         super.reset()
         fingers = 0
+        isDragging = false
         guard isTouching else { return }
         isTouching = false
         onEnd?()

@@ -77,6 +77,25 @@ final class PageTextView: UITextView {
         return CaretPlacement(line: line, paragraphMinY: 0, paragraphMidY: line.midY, paragraphStart: 0)
     }
 
+    // MARK: - Selecting past the edge of the display
+
+    func isNearerTheEnd(of range: NSRange, _ point: CGPoint) -> Bool {
+        guard let start = position(from: beginningOfDocument, offset: range.location),
+              let end = position(from: start, offset: range.length) else { return true }
+        // Where the handles' knobs are: above the start and below the end.
+        let first = caretRect(for: start), last = caretRect(for: end)
+        return hypot(last.midX - point.x, last.maxY - point.y) <= hypot(first.midX - point.x, first.minY - point.y)
+    }
+
+    func select(from anchor: Int, to point: CGPoint) {
+        guard let position = closestPosition(to: point) else { return }
+        let end = offset(from: beginningOfDocument, to: position)
+        // Never empty: with no selection left there is nothing to go on dragging.
+        guard end != anchor else { return }
+        let range = NSRange(location: min(anchor, end), length: abs(end - anchor))
+        if range != selectedRange { selectedRange = range }
+    }
+
     /// At the end of the text, where the caret is while writing, there is no
     /// fragment: step back to the last one.
     private func fragment(atOrBefore location: any NSTextLocation, in layout: NSTextLayoutManager)

@@ -316,6 +316,27 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(scrollView.target, place)
     }
 
+    func testDraggingOneEndOfASelectionKeepsTheOther() throws {
+        write(paragraphs: 3)
+        let textView = page.textView
+        func caret(_ offset: Int) throws -> CGRect {
+            textView.caretRect(for: try XCTUnwrap(textView.position(from: textView.beginningOfDocument, offset: offset)))
+        }
+        let line = try caret(4)
+        textView.selectedRange = NSRange(location: 4, length: 3)
+        let end = CGPoint(x: try caret(7).midX, y: line.maxY + 6)
+        XCTAssertTrue(textView.isNearerTheEnd(of: textView.selectedRange, end))
+        XCTAssertFalse(textView.isNearerTheEnd(of: textView.selectedRange, CGPoint(x: line.midX, y: line.minY - 6)))
+
+        let far = try caret(300)
+        textView.select(from: 4, to: CGPoint(x: far.midX, y: far.midY))
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 296))
+        textView.select(from: 300, to: CGPoint(x: line.midX, y: line.midY))
+        XCTAssertEqual(textView.selectedRange, NSRange(location: 4, length: 296))
+        textView.select(from: 4, to: CGPoint(x: line.midX, y: line.midY))
+        XCTAssertEqual(textView.selectedRange.length, 296, "a drag never ends in no selection")
+    }
+
     func testSelectingStopsAPageThatIsStillMoving() {
         write(paragraphs: 40)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
