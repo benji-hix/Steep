@@ -145,6 +145,16 @@ final class PageTests: XCTestCase {
         XCTAssertGreaterThan(page.textView.bounds.height, 10 * viewport.height)
     }
 
+    /// TextKit's estimate of a long page changes as it is measured, which once
+    /// left the page far above a big paste's caret.
+    func testABigPasteEndsWithTheCaretInView() throws {
+        write(paragraphs: 40)
+        for _ in 0..<7 {
+            page.textView.insertText(page.textView.text)
+            XCTAssertTrue((0.15...0.85).contains(try caretFraction()))
+        }
+    }
+
     func testSelectingDoesNotMoveThePage() {
         write(paragraphs: 40)
         let place = scrollView.target

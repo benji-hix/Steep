@@ -20,13 +20,18 @@ final class PageScrollView: UIScrollView {
     private var laidOutSize = CGSize.zero
     private let touches = TouchWatcher()
     private var recentresAfterTouch = false
+    private var lastTouchEnd: CFTimeInterval = 0
+
+    /// After a tap the page waits this long, so that the second tap of a double
+    /// tap still lands on the same word.
+    private static let secondTapTime: CFTimeInterval = 0.3
 
     private struct Glide {
         let start: CGFloat
         let startTime: CFTimeInterval
         let caret: NSRange
         /// Where the caret's line should end up, below the top of the display.
-        let caretOffset: CGFloat?
+        let caretOffset: CGFloat
         let correctionsLeft: Int
     }
     private var glide: Glide?
@@ -41,6 +46,7 @@ final class PageScrollView: UIScrollView {
         alwaysBounceVertical = true
         scrollsToTop = false
         addSubview(textView)
+        touches.onBegin = { [weak self] in self?.touchBegan() }
         touches.onEnd = { [weak self] in self?.touchEnded() }
         addGestureRecognizer(touches)
         panGestureRecognizer.addTarget(self, action: #selector(dragged))
@@ -93,15 +99,27 @@ final class PageScrollView: UIScrollView {
 
     /// Call when the caret has moved.
     func caretMoved() {
-        guard touches.isTouching else { return recentre(animated: true) }
+        let justTouched = CACurrentMediaTime() - lastTouchEnd < Self.secondTapTime
+        guard touches.isTouching || justTouched else { return recentre(animated: true) }
         // Under a finger the page keeps still, or a caret or selection being
         // dragged would run away from it.
         stop()
         recentresAfterTouch = true
     }
 
+    private func touchBegan() {
+        if glide != nil { recentresAfterTouch = true }
+        stop()
+    }
+
     private func touchEnded() {
-        guard recentresAfterTouch else { return }
+        lastTouchEnd = CACurrentMediaTime()
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(settleAfterTouch), object: nil)
+        perform(#selector(settleAfterTouch), with: nil, afterDelay: Self.secondTapTime)
+    }
+
+    @objc private func settleAfterTouch() {
+        guard recentresAfterTouch, !touches.isTouching else { return }
         recentresAfterTouch = false
         recentre(animated: true)
     }
@@ -110,7 +128,11 @@ final class PageScrollView: UIScrollView {
     /// doesn't move the page, but a display of another size always settles it.
     private func recentre(animated: Bool) {
         if animated, textView.selectedRange.length > 0 { return }
-        guard bounds.height > 0, let caret = textView.caretPlacement() else { return }
+        guard bounds.height > 0 else { return }
+        // Both before and after: measuring the text changes the estimates the
+        // caret's place rests on, and finding the caret changes the text's height.
+        fitText()
+        guard let caret = textView.caretPlacement() else { return }
         fitText()
         let blank = textView.frame.minY
         let wanted = TypewriterScroll.target(for: TypewriterScroll.Input(
@@ -124,7 +146,7 @@ final class PageScrollView: UIScrollView {
         ))
         centredParagraph = caret.paragraphStart
         guard let wanted else { return }
-        scroll(to: wanted, animated: animated, correctionsLeft: 3)
+        scroll(to: wanted, caretY: caret.line.midY + blank, animated: animated, correctionsLeft: 3)
     }
 
     /// Changes how the text looks while the line being written stays where the
@@ -135,7 +157,7 @@ final class PageScrollView: UIScrollView {
         change()
         fitText()
         guard let offset, (0...bounds.height).contains(offset), let caretY = caretMidY() else { return }
-        scroll(to: caretY - offset, animated: false, correctionsLeft: 3)
+        scroll(to: caretY - offset, caretY: caretY, animated: false, correctionsLeft: 3)
     }
 
     private func caretMidY() -> CGFloat? {
@@ -143,7 +165,7 @@ final class PageScrollView: UIScrollView {
         return textView.caretPlacement().map { $0.line.midY + textView.frame.minY }
     }
 
-    private func scroll(to wanted: CGFloat, animated: Bool, correctionsLeft: Int) {
+    private func scroll(to wanted: CGFloat, caretY: CGFloat, animated: Bool, correctionsLeft: Int) {
         let place = min(max(0, wanted.rounded()), max(0, contentSize.height - bounds.height))
         let inFlight = glide == nil ? nil : target
         guard TypewriterScroll.needsScroll(to: place, viewportY: contentOffset.y, inFlightTarget: inFlight) else {
@@ -153,7 +175,7 @@ final class PageScrollView: UIScrollView {
         target = place
         glide = Glide(
             start: contentOffset.y, startTime: CACurrentMediaTime(), caret: textView.selectedRange,
-            caretOffset: caretMidY().map { $0 - place }, correctionsLeft: correctionsLeft
+            caretOffset: caretY - wanted, correctionsLeft: correctionsLeft
         )
         guard animated, window != nil else { return arrive() }
         let link = CADisplayLink(target: self, selector: #selector(step))
@@ -186,9 +208,9 @@ final class PageScrollView: UIScrollView {
         textView.layOutVisibleText()
         fitText()
         guard glide.correctionsLeft > 0, glide.caret == textView.selectedRange,
-              let intended = glide.caretOffset, let caretY = caretMidY(),
-              abs(caretY - place - intended) > bounds.height * 0.1 else { return }
-        scroll(to: caretY - intended, animated: animated, correctionsLeft: glide.correctionsLeft - 1)
+              let caretY = caretMidY(),
+              abs(caretY - place - glide.caretOffset) > bounds.height * 0.1 else { return }
+        scroll(to: caretY - glide.caretOffset, caretY: caretY, animated: animated, correctionsLeft: glide.correctionsLeft - 1)
     }
 
     /// Leaves the page where it is, coasting included.
@@ -202,13 +224,16 @@ final class PageScrollView: UIScrollView {
 
     /// The writer's hand wins over a page that is still settling.
     @objc private func dragged(_ pan: UIPanGestureRecognizer) {
-        if pan.state == .began { stop() }
+        guard pan.state == .began else { return }
+        stop()
+        recentresAfterTouch = false
     }
 }
 
 /// Knows whether a finger is on the page, whatever else the finger is doing.
 private final class TouchWatcher: UIGestureRecognizer {
     private(set) var isTouching = false
+    var onBegin: (() -> Void)?
     var onEnd: (() -> Void)?
     private var fingers = 0
 
@@ -218,7 +243,12 @@ private final class TouchWatcher: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { fingers += touches.count; isTouching = true }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        fingers += touches.count
+        guard !isTouching else { return }
+        isTouching = true
+        onBegin?()
+    }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
